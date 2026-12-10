@@ -1,0 +1,109 @@
+# 补全计划图标风格：规格与踩坑记录
+
+## 1. 图标长什么样（规格）
+
+- 底板形状：**超椭圆 squircle**（不是普通圆角矩形）。轮廓直接取包内素材的 alpha，
+  本 skill 内嵌为 `assets/squircle-alpha.png`（由 `iconpack-work/res/nY9.png` 的 alpha 导出，226×226）。
+  不要自己用 `rounded_rectangle` 画：圆角半径和"鼓"的程度对不上，一排图标里会一眼看出异类。
+- 底板占画布 **92%**，居中留白 4%（画布 1024 → 底板 942）。
+  画布 100% 贴边会在 Dock/网格里显大一圈。
+- 图形占底板：
+  - 满版作品（Qoder、MiniMax 这类自带底色的 art）：直接缩到 92% 被 squircle 裁切；
+  - 透明底图形（GaussView、GIMP）：最长边 **78%~86%**。本机用户偏好主体偏小、留白多，**默认 78%**；要更饱满可用 84%，86% 会顶边；
+  - 自带白底板但图形偏小（TeleAgent 只有 64%）：把整张源图放大到「图形 = 底板 78%」再叠，
+    底板同色时看不出接缝。
+- 配色：**不改原图配色**。除非用户明确要求（如"加白色背景"），否则只做几何规整，
+  不换色、不描边、不加重绘元素——换色容易变成"看起来像别家的应用"。
+
+## 2. 装到桌面的正确姿势
+
+`.desktop` 的 `Icon=` 一律改成 **PNG 绝对路径**（Gio 解析为 `FileIcon`），绕开图标主题查找。
+本机实测：往主题目录（`~/.local/share/icons/<theme>/scalable/apps/`）、`hicolor` 逐尺寸铺图、
+`gtk-update-icon-cache` **全部无效**——Shell 仍渲染原图。
+
+`scripts/set-app-icon.sh <源PNG> <desktop-id> [--pad 0.92]` 已封装：
+写 `~/.local/share/icons/<app>/<app>-{256,512}.png` → 备份并重写用户层入口（只动 `Icon=`）
+→ `update-desktop-database` → Gio 验证 `FileIcon` + 路径 + 同 ID 条目数。
+
+**`--pad` 别乱给**：源图已经是「底板占画布 92%」的成品时必须 `--pad 1.0`，
+否则二次留白会显得比同排图标小一圈。
+
+## 3. 任务栏/Dock 显示"齿轮"（最常见故障）
+
+齿轮 = `application-x-executable`，意思是 Shell 把这个窗口当成**没有归属的窗口**，
+压根没用入口里的图标。所以此时换多少图标文件都没用，问题在**窗口身份匹配**。
+
+GNOME Shell 的匹配顺序（`libshell` 里的 `shell_app_system_lookup_wmclass`）：
+
+1. 取窗口的 `WM_CLASS`（X11）或 `app_id`（Wayland）；
+2. 先拼 `<小写后的值>.desktop` 当成入口 ID 去找；
+3. 找不到 → 遍历所有入口，比对各入口的 `StartupWMClass`（符号
+   `shell_app_system_lookup_startup_wmclass` + `g_desktop_app_info_get_startup_wm_class`）。
+
+结论：**`StartupWMClass` 必须逐字等于真实 `app_id` / `WM_CLASS`**。
+
+### 怎么拿到真实值
+
+- **X11 / XWayland（Wine 程序、Qt4 程序、加 `--ozone-platform=x11` 的 Electron）**
+  ```bash
+  xprop -root _NET_CLIENT_LIST | grep -o '0x[0-9a-f]*' | while read w; do
+    xprop -id "$w" -notype WM_CLASS _NET_WM_NAME; done
+  ```
+- **Wayland 原生（Electron/Chromium 默认）**：Wayland 下客户端自报 `app_id`，
+  `--class=` 在 Electron 38 上**会被忽略**。用协议调试直接看：
+  ```bash
+  env -u ELECTRON_RUN_AS_NODE -u NODE_OPTIONS WAYLAND_DEBUG=1 \
+    <可执行文件> <app.asar> --no-sandbox 2>&1 | grep set_app_id
+  ```
+  会看到 `-> xdg_toplevel#NN.set_app_id("@mmx-agent/electron")` 这样的行，括号里就是要填的值。
+  注意：本机 shell 里带着 `ELECTRON_RUN_AS_NODE=1`，不 `env -u` 的话 Electron 会当 node 跑，
+  直接报 `Cannot find module 'electron'`。
+
+### 已知实例
+
+| 应用 | 真实 app_id / WM_CLASS | StartupWMClass 应填 |
+|---|---|---|
+| MiniMax Code | `@mmx-agent/electron` | `@mmx-agent/electron`（原为 `MiniMax`，不匹配） |
+| Qoder | X11 下 `qoder` | `qoder` |
+| TeleAgent | 未验证（自带单实例锁，探测被拒） | 暂用安装包自带 `teleagent` |
+
+### 不要做的事
+
+- ❌ 为了让 app_id 命中，额外建一个 `<app_id>.desktop` 的"影子入口"：
+  会让入口 ID 分裂，固定图标和运行窗口变成两个 Dock 项。优先改 `StartupWMClass`。
+- ❌ 期望运行中的窗口自动换图标：匹配和图标都在窗口创建时确定，**必须完全退出再启动**。
+
+## 4. 排查工具与限制（本机 AnduinOS / GNOME Shell 50.1 / Wayland）
+
+- `org.gnome.Shell.Introspect.GetWindows` / `GetRunningApplications` → **AccessDenied**，拿不到窗口表。
+- 临时写个 GNOME 扩展探测窗口 → 新扩展目录**不会被热扫描**，`gnome-extensions enable`
+  直接报"不存在"，必须注销重登。做一次性诊断不值得。
+- `Shell` 的 typelib 在 `/usr/lib/gnome-shell`，独立 gjs 里 `Shell.AppSystem.get_default()`
+  会因缺 `Shell.Global` 单例崩掉，**不能**离线复现匹配逻辑。
+- `xprop` 只能看到 X11/XWayland 窗口；`/proc` 被 masked（`ps` 只显示 4 个进程），拿不到宿主 PID。
+- 沙箱里 `rm` 被转发到回收站；`cp -p` 会因时间戳报"不允许的操作"，备份用普通 `cp` 并 `|| true` 兜住。
+- 图标主题缓存没刷新时：`gsettings set org.gnome.desktop.interface icon-theme 'Adwaita'`，
+  再切回原主题（本机 `Fluent-light`）；Wayland 没有 Alt+F2 `r`，最彻底是注销重登。
+- 新装/改过的 GNOME 扩展一律要重登才加载，扩展代码改动 `disable/enable` 也不重载 ES 模块。
+
+## 5. 一次完整流程（照抄即可）
+
+```bash
+SK=~/.workbuddy/skills/app-icon-plate
+
+# 1) 确认入口与现有图标
+cat /usr/share/applications/<id>.desktop   # 或 ~/.local/share/applications/
+
+# 2) 找源图：/opt/<app>/resources/icon.png、~/.local/share/icons/hicolor/*/apps/<name>.png
+#    或 <app>/icon.png；实在没有就从可执行文件里抽（Wine 程序看安装目录）
+
+# 3) 出图
+python3 $SK/scripts/build_icon.py <源图> --mode auto --glyph 0.78 \
+        --out ~/icon-work/<app>-plate.png --preview ~/icon-work/<app>-preview.png
+
+# 4) 装
+$SK/scripts/set-app-icon.sh ~/icon-work/<app>-plate.png <id>.desktop --pad 1.0
+
+# 5) 诊断任务栏
+$SK/scripts/diagnose-icon.sh <id>.desktop
+```

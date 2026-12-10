@@ -1,0 +1,92 @@
+# 在 Gnome 桌面匹配图标
+
+把 Linux 桌面应用的图标统一成「补全计划」图标包的样子 —— **超椭圆（squircle）底板 + 统一留白 + 统一主体比例**，并装到用户层 `.desktop` 入口，顺带解决「任务栏 / Dock 里显示齿轮」的老问题。
+
+本仓库是一个 WorkBuddy / Claude 风格的 **Skill**（技能包），也可以完全当普通 Python 脚本用。
+
+```
+app-icon-plate/
+├── SKILL.md                      # 技能入口：什么时候用、五步流程、禁忌
+├── references/
+│   └── spec-and-pitfalls.md      # 规格细节 + 踩过的坑（app_id、缓存、权限）
+├── scripts/
+│   ├── build_icon.py             # 统一构建器：clip / glyph / zoom 三种模式
+│   ├── set-app-icon.sh           # 装进用户层入口（Icon= 绝对路径）+ Gio 校验 + 备份
+│   └── diagnose-icon.sh          # 排查「图标不生效 / 显示齿轮」
+└── assets/
+    ├── squircle-alpha.png        # 底板轮廓的 alpha 通道（226×226）
+    └── squircle-alpha.txt        # 同一份数据的文本版（zlib + base64），仓库可纯文本携带
+```
+
+## 为什么需要它
+
+Linux 桌面上，一个应用的图标往往有三种互不相干的来源：系统图标主题、应用自带 PNG、`.desktop` 里的 `Icon=`。想让一屏图标长得一样，靠 theme 是拼不齐的 —— 各家底板形状、留白、主体大小全不同。
+
+这里只做一件事：**把每张源图重新描一遍，套进同一块底板**。
+
+| 源图长什么样 | 用什么模式 | 怎么做 |
+|---|---|---|
+| 自带满版方形底板（art 撑满画布） | `clip` | 按 alpha 裁边 → 缩放到画布 92% → squircle 掩膜裁形状 |
+| 透明底图形，没有底板 | `glyph` | 画一块底板（默认纯白）→ 图形缩到「最长边 = 底板 78%」居中 |
+| 自带底板，但里面图形明显偏小 | `zoom` | 画同色底板 → 整张源图放大到「图形 = 底板 78%」叠上去，靠底色相同消接缝 |
+
+不确定就看一眼源图：**art 有没有铺满画布**、**有没有自己的底板**、**底板里的图形占多少**，三问定模式。
+
+## 用法
+
+```bash
+# 1) 出图（不给 --out 就写到当前目录 plate.png）
+python3 scripts/build_icon.py icon.png                     # 自动判模式
+python3 scripts/build_icon.py gv256.png --mode glyph --glyph 0.78 --preview prev.png
+python3 scripts/build_icon.py app.png --mode zoom --inner-ratio 0.641
+python3 scripts/build_icon.py app.png --mode clip --plate-color '#ffffff'
+
+# 2) 改装（会先备份原入口为 .bak.HHMMSS）
+./scripts/set-app-icon.sh plate.png <desktop-id> --pad 1.0
+
+# 3) 没生效？先诊断
+./scripts/diagnose-icon.sh <desktop-id>
+```
+
+`--pad`：构建时底板已占画布 92%，所以安装时用 `--pad 1.0` 原样投放；如果素材本身已经留过白，用 `--pad 0.92` 再缩一圈。
+
+常用参数：`--canvas 1024` `--plate 0.92` `--glyph 0.78` `--plate-color '#RRGGBB'` `--inner-ratio 0.641` `--preview 输出.png`
+
+## 安装机制（为什么不是改系统目录）
+
+1. 从 `/usr/share/applications/<id>.desktop` 复制一份到 `~/.local/share/applications/`（同名覆盖，用户层优先）；
+2. **只改 `Icon=` 一行**，写成 PNG 绝对路径 —— 绕开图标主题查找，Shell 拿到的是 `FileIcon` 而不是主题名；
+3. 出图存到 `~/.local/share/icons/<id>/<id>-{256,512}.png`；
+4. `update-desktop-database`，再用 Gio 校验 `FileIcon` 类型 + 路径 + 同 ID 只有一条。
+
+改主题目录（`hicolor`、`~/.local/share/icons/<theme>/scalable/apps/`）在这条链路上是**无效**的：GTK 查得到，Shell 不采用。详见 `references/spec-and-pitfalls.md`。
+
+## 任务栏显示齿轮？
+
+齿轮是 GNOME 的兜底图标 `application-x-executable`，意思是「这个窗口没匹配到任何 `.desktop`」。跟图标文件本身无关，改图没用。
+
+- **Wayland 原生应用（Electron / Chromium）**：窗口自报的是 app_id，用协议调试抓：
+  ```bash
+  WAYLAND_DEBUG=1 <可执行文件> <参数> > /tmp/o 2>/tmp/e
+  grep set_app_id /tmp/e        # -> xdg_toplevel#48.set_app_id("@mmx-agent/electron")
+  ```
+  把入口的 `StartupWMClass=` **逐字**改成这个 app_id，再完全退出应用重开（匹配只在窗口创建时算一次）。
+- **X11 / Wine 程序**：`xprop -root _NET_CLIENT_LIST` 拿窗口，`xprop -id <win> WM_CLASS` 看类名，对应 `StartupWMClass`。
+
+`diagnose-icon.sh` 会把这两条链路都跑一遍并给出结论。
+
+## 环境要求
+
+- Python 3 + Pillow（`python3-pil`），可选 numpy（仅文本掩膜回退时需要）
+- GNOME（脚本按 GNOME 目录约定写，X11 部分对其他 DE 也适用）
+- 不需要 root：全部走用户层
+
+## 已知限制
+
+- 装完后该应用图标不再跟随图标主题（通常正是想要的效果）
+- 应用升级 / `flatpak update` 后若官方 `.desktop` 的 `Exec`、`MimeType` 变了，需要按新模板重建用户层入口（重建时仍只保留 `Icon=` 改动）
+- `Icon=` 里是绝对路径，仓库不携带任何具体路径，迁移到别的机器要重跑安装步骤
+
+## 许可
+
+脚本与文档可自由取用（MIT）。`assets/squircle-alpha.*` 只是几何轮廓数据（一块圆角方形），不含任何第三方美术素材；**请勿把他人应用图标再分发**——本工具只在本机重排比例，不改变图形本身。
