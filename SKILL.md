@@ -1,16 +1,19 @@
 ---
 name: app-icon-plate
-description: 把 Linux 桌面应用的图标规整成「补全计划」图标包风格（超椭圆 squircle 底板 + 统一留白），并通过用户层 .desktop 覆盖安装生效；同时排查"任务栏/Dock 显示齿轮"这类窗口归不到入口的问题。适用于用户要求「匹配图标 / 换图标 / 重绘图标 / 做成补全计划风格 / 图标加白底」，或反馈某个应用图标没换过来、任务栏是齿轮。
+description: 把 Linux 桌面应用的图标规整成「补全计划」图标包风格（超椭圆 squircle 底板 + 统一留白），并通过用户层 .desktop 覆盖安装生效；同时排查"任务栏/Dock 显示齿轮"这类窗口归不到入口的问题。适用于用户要求「匹配图标 / 换图标 / 重绘图标 / 做成补全计划风格 / 图标加白底」，或反馈某个应用图标没换过来、任务栏是齿轮。**默认先在图标包 APK 里找现成图标（find-pack-icon.py），命中就直接用，没命中才自己画。**
 agent_created: true
 ---
 
-# 补全计划风格图标：匹配 + 重绘 + 安装
+# 补全计划风格图标：先匹配、再自建、后安装
 
 把任意应用图标做成「补全计划」图标包的样子并装到桌面，顺带解决任务栏不显示自定义图标的问题。
 
-核心两点，别搞反：
+核心三点，别搞反：
 
-1. **图形只是几何规整，不重画、不改配色。** 底板形状/留白对齐图标包，图形本身保持原样。
+0. **先在图标包里找现成图标，命中就用原图，不再自己画。** 包里那张就是这个风格的原始出处，
+   复刻得再好也比不上原图；只有包里确实没有这个应用（或只有不相关的同名应用）时才走自建流程。
+   查法见下面「步骤 1」，一条命令的事。
+1. **自建时图形只是几何规整，不重画、不改配色。** 底板形状/留白对齐图标包，图形本身保持原样。
 2. **任务栏齿轮 ≠ 图标文件问题。** 齿轮说明 Shell 没把窗口归到任何 `.desktop`，
    要改的是窗口身份匹配（`StartupWMClass`），此时换图标文件完全无效。
 
@@ -24,7 +27,33 @@ agent_created: true
 
 ## 步骤
 
-### 1. 定位入口与源图
+### 1. 先查图标包（默认第一步，命中就结束）
+
+```bash
+SK=~/.workbuddy/skills/app-icon-plate
+APK="$(ls "$HOME"/下载/*补全计划*.apk "$HOME"/Downloads/*补全计划*.apk 2>/dev/null | head -1)"
+$SK/scripts/find-pack-icon.py "$APK" 夸克 --extract "$HOME/icon-work/pack"
+```
+
+关键词可以是**中文名**（夸克网盘）、**包名**（com.quark.clouddrive）或 **drawable 名**，模糊匹配。
+脚本会打印「中文名 / 组件 `ComponentInfo{包名/Activity}` / 资源 `res/xxx.png`」，并把 PNG 导出来。
+
+- **命中，而且确实是这个应用** → 直接用包里的原图装：
+  ```bash
+  $SK/scripts/set-app-icon.sh "$HOME/icon-work/pack/<drawable>.png" <id>.desktop
+  ```
+  导出的图是 226×226 **满版超椭圆**（alpha 包围盒就是整张画布），所以用**默认 `--pad 0.92`**
+  缩到画布 92%，**千万不要 `--pad 1.0`**（那是自建成品的参数，会给原图二次留白 / 显大）。
+  这一步不需要 `build_icon.py`，也不要再套掩膜——原图本身就是那个形状。
+- **命中但不是这个应用**（要装「夸克网盘」，只搜到「夸克浏览器 / 夸克扫描王」）→ **不要凑合用**，
+  走自建。
+- **完全没命中** → 走自建（第 2 步起）。
+
+包里搜不到的原因通常是文件被混淆了：`assets/appfilter.xml` 存 ComponentInfo→drawable 名，
+`assets/drawable.xml` 存中文名→drawable 名，真正的路径在 `resources.arsc`（drawable 名 → `res/bAb.png`
+这种短名），所以 `find`/`grep` 文件名一律搜不到，必须走脚本。
+
+### 2. 定位入口与源图（自建时才做，以下都属自建流程）
 
 ```bash
 cat /usr/share/applications/<id>.desktop 2>/dev/null
@@ -34,7 +63,7 @@ cat ~/.local/share/applications/<id>.desktop 2>/dev/null   # 用户层优先级�
 源图优先级：`/opt/<app>/resources/icon.png` → `~/.local/share/icons/hicolor/*/apps/<name>.png` →
 应用安装目录里的 `icon.png` / `*.ico`（Wine 程序看安装目录）。
 
-### 2. 判断源图类型，选构建模式
+### 3. 判断源图类型，选构建模式
 
 用 Read/ViewImage 看一眼源图，然后：
 
@@ -55,7 +84,7 @@ d=255*3-a[:,:,:3].sum(axis=2); m=(a[:,:,3]>200)&(d>24)
 ys,xs=np.where(m); print((xs.max()-xs.min()+1)/im.width, (ys.max()-ys.min()+1)/im.height)"
 ```
 
-### 3. 出图
+### 4. 出图
 
 ```bash
 SK=~/.workbuddy/skills/app-icon-plate
@@ -68,18 +97,19 @@ python3 $SK/scripts/build_icon.py <源图> --mode auto --glyph 0.78 \
 - 非白底板传 `--plate-color '#RRGGBB'`。
 - **看图验收**：ViewImage 打开 preview，确认底板完整、图形居中、没被裁切。比例不对就调 `--glyph` 重跑。
 
-### 4. 安装到桌面
+### 5. 安装到桌面（自建成品）
 
 ```bash
 $SK/scripts/set-app-icon.sh ~/icon-work/<app>-plate.png <id>.desktop --pad 1.0
 ```
 
 - 产物已是「底板占画布 92%」，**必须 `--pad 1.0`**，否则二次留白会显小。
+  （**包里导出的原图相反，用默认 `--pad 0.92`**，见第 1 步。）
 - 脚本自动把原入口备份为 `.bak.<时分秒>`，只改 `Icon=` 一行，并用 Gio 验证
   `FileIcon` + 路径一致 + 同 ID 无重复条目。
 - 图标生效不需要注销。但运行中的窗口不会换图，要**完全退出应用再启动**。
 
-### 5. 任务栏还是齿轮时
+### 6. 任务栏还是齿轮时
 
 ```bash
 $SK/scripts/diagnose-icon.sh <id>.desktop
@@ -93,6 +123,9 @@ X11/Wine 用 `xprop`），把入口的 `StartupWMClass` 改成那个值，
 
 ## 禁忌
 
+- ❌ **图标包里明明有该应用却自己画**——第一步永远是查包，命中就用原图（用户的原话：
+  「优先匹配，实在没有再自己画」）
+- ❌ 搜到同名/近似名就凑合用（夸克浏览器 ≠ 夸克网盘），宁可自建
 - ❌ 往 `~/.local/share/icons/<theme>/scalable/apps/` 或 `hicolor` 逐尺寸铺图（本机实测无效）
 - ❌ `sudo` / `pkexec`（容器 no-new-privs，必失败）
 - ❌ 改配色/描边/重画成"更像某家应用"——除非用户明确要求

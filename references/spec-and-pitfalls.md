@@ -1,5 +1,44 @@
 # 补全计划图标风格：规格与踩坑记录
 
+## 0. 第一步永远是查图标包（命中就别自己画）
+
+用户的原话：**「优先匹配，实在没有再自己画」**。包里那张图就是这个风格的正品，复刻再准也差点意思。
+
+包：`~/下载/补全计划One_*.apk`（`com.nurke.perfectone`，约 38MB）
+
+```bash
+SK=~/.workbuddy/skills/app-icon-plate
+APK="$(ls "$HOME"/下载/*补全计划*.apk "$HOME"/Downloads/*补全计划*.apk 2>/dev/null | head -1)"
+$SK/scripts/find-pack-icon.py "$APK" 夸克 --extract "$HOME/icon-work/pack"
+```
+
+结构（搜不到时看这里）：
+
+| 文件 | 内容 |
+|---|---|
+| `assets/appfilter.xml` | `ComponentInfo{包名/Activity}` → drawable 名 |
+| `assets/drawable.xml` | `<item name="中文名" drawable="xxx" />` |
+| `resources.arsc` | drawable 名 → `res/bAb.png`（**文件名被混淆成短名**） |
+| `res/*.png` | 全部 **226×226、满版超椭圆**（alpha 包围盒 = 整张画布） |
+
+因为 `res/` 里的文件名和 drawable 名对不上，`find` / `grep` 文件名一律搜不到，必须走脚本
+（脚本解析 `resources.arsc`，UTF-8 与 UTF-16 两种字符串池都要处理）。
+
+实测例子：`夸克网盘` → `kuakewangpan_com_quark_clouddrive` → `res/bAb.png`
+（紫底白云套吻痕，组件 `com.quark.clouddrive/com.ucpro.MainActivity`）。
+同关键词还会带出 `kuake_com_quark_browser`（夸克浏览器）、`kuakesaomiaowang_com_quark_scanking`（夸克扫描王），
+**这些不是同一个应用，别凑合。**
+
+安装用 **默认 `--pad 0.92`**（原图已占满画布）：
+
+```bash
+$SK/scripts/set-app-icon.sh ~/icon-work/pack/<drawable>.png <id>.desktop
+```
+
+不要 `--pad 1.0`（那是自建成品「底板已 92%」的参数），也不要再 `build_icon.py` 套掩膜。
+实测四张混排（Qoder / TeleAgent / GaussView / 包内夸克）在 512 下 alpha 包围盒都是 472px、左上留白 20px，
+差 1px 以内；包内实色紫底在 48px 下显得"更满"是颜色饱和造成的，不是尺寸不一致。
+
 ## 1. 图标长什么样（规格）
 
 - 底板形状：**超椭圆 squircle**（不是普通圆角矩形）。轮廓直接取包内素材的 alpha，

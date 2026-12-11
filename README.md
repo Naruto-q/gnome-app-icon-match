@@ -6,11 +6,12 @@
 
 ```
 app-icon-plate/
-├── SKILL.md                      # 技能入口：什么时候用、五步流程、禁忌
+├── SKILL.md                      # 技能入口：什么时候用、六步流程、禁忌
 ├── references/
 │   └── spec-and-pitfalls.md      # 规格细节 + 踩过的坑（app_id、缓存、权限）
 ├── scripts/
-│   ├── build_icon.py             # 统一构建器：clip / glyph / zoom 三种模式
+│   ├── find-pack-icon.py         # ① 先在图标包 APK 里找现成图标（默认第一步）
+│   ├── build_icon.py             # ② 包里没有才自建：clip / glyph / zoom 三种模式
 │   ├── set-app-icon.sh           # 装进用户层入口（Icon= 绝对路径）+ Gio 校验 + 备份
 │   └── diagnose-icon.sh          # 排查「图标不生效 / 显示齿轮」
 └── assets/
@@ -18,7 +19,33 @@ app-icon-plate/
     └── squircle-alpha.txt        # 同一份数据的文本版（zlib + base64），仓库可纯文本携带
 ```
 
-## 为什么需要它
+## 优先匹配，实在没有再自己画
+
+图标包里**本来就有**的同款图标，永远优先用它 —— 那是这个风格的正品，自己复刻得再准也差点意思。
+
+```bash
+# 关键词可用：中文名 / 包名 / drawable 名
+./scripts/find-pack-icon.py "$HOME/下载/补全计划One_5.0.5(26年8月更新).apk" 夸克网盘 --extract ~/icon-work/pack
+```
+
+输出形如：
+
+```
+夸克网盘         kuakewangpan_com_quark_clouddrive
+    组件: com.quark.clouddrive/com.ucpro.MainActivity
+    资源: drawable res/bAb.png
+    导出: /home/uer/icon-work/pack/kuakewangpan_com_quark_clouddrive.png
+```
+
+命中且**确实是这个应用**就直接装（包内图是 226×226 满版超椭圆，用默认 `--pad 0.92`）：
+
+```bash
+./scripts/set-app-icon.sh ~/icon-work/pack/kuakewangpan_com_quark_clouddrive.png <desktop-id>
+```
+
+`res/` 里的文件名被混淆成 `bAb.png` 这种，所以 `find`/`grep` 搜不到，必须走脚本（它解析 `resources.arsc` 把 drawable 名还原成路径）。搜到「夸克浏览器」不等于「夸克网盘」，宁可自建。
+
+## 为什么需要它（自建路径）
 
 Linux 桌面上，一个应用的图标往往有三种互不相干的来源：系统图标主题、应用自带 PNG、`.desktop` 里的 `Icon=`。想让一屏图标长得一样，靠 theme 是拼不齐的 —— 各家底板形状、留白、主体大小全不同。
 
