@@ -119,6 +119,33 @@ GNOME Shell 的匹配顺序（`libshell` 里的 `shell_app_system_lookup_wmclass
 | Qoder | X11 下 `qoder` | `qoder` |
 | TeleAgent | 未验证（自带单实例锁，探测被拒） | 暂用安装包自带 `teleagent` |
 
+### 应用自管理图标（Qoder CN 这类）——改入口是白费力气
+
+Qoder CN 启动时会做三件事，让"改 desktop Icon"全部失效：
+
+1. 读 `<安装目录>/resources/application-icons/qoder-{dark,light}.png`；
+2. 按文件内容 **sha256 命名**复制到 `~/.config/com.qodercn.app.stable/application-icons/<sha256>.png`；
+3. **重写** `~/.local/share/applications/qoder-cn.desktop` 的 `Icon=` 指向那个 hash 文件，
+   并写一份 `application-icons/linuxShellProjection`（这是**输出**，不是输入，改它没用）。
+
+所以正解是**替换安装目录里的源图**，然后完全退出重启应用：
+
+```bash
+sudo cp ~/icon-work/<app>-plate.png /opt/Qoder-CN/resources/application-icons/qoder-dark.png
+sudo cp ~/icon-work/<app>-plate.png /opt/Qoder-CN/resources/application-icons/qoder-light.png
+# 必须重启；重启后 desktop 的 Icon 会自己变成新图的新 sha256
+env -u ELECTRON_RUN_AS_NODE -u NODE_OPTIONS setsid /opt/Qoder-CN/qoder-cn >/tmp/q.log 2>&1 &
+grep '^Icon=' ~/.local/share/applications/qoder-cn.desktop   # 值应等于新图的 sha256
+sha256sum /opt/Qoder-CN/resources/application-icons/qoder-dark.png   # 与上面文件名一致即通
+```
+
+附带好处：hash 文件名随内容变化，天然绕过"同路径改内容 Shell 不刷新"的坑。
+`chmod 444` 拦不住（应用是 unlink + create 覆盖）；sudo 在本机可用（`NoNewPrivs=0`）。
+
+另外注意源图本身：`qoder-light/dark.png` 右上角压着一块 **CN 翻角**，
+按亮度阈值抠字形时那块阴影会把 Q 的右上削出一个台阶；`qoder-*-windows.png` 是满版无留白版本，
+翻角更小、字形更完整，抠之前先把 `glyph[:150, 700:] = 0` 清掉残留即可。
+
 ### 不要做的事
 
 - ❌ 为了让 app_id 命中，额外建一个 `<app_id>.desktop` 的"影子入口"：

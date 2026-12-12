@@ -93,6 +93,9 @@ python3 $SK/scripts/build_icon.py <源图> --mode auto --glyph 0.54 \
 ```
 
 - 底板占比默认 92%（别改，改了就和图标包不齐）。
+- 底板形状默认走**解析式超椭圆**（`--mask analytic --mask-n 3.0`，按 4 倍超采样算边缘覆盖率，任意画布尺寸都平滑）。
+  旧行为 `--mask bitmap` 读 `assets/squircle-alpha.png`（只有 226px），放大到 942px 会出现肉眼可见的阶梯/振翅，除非特殊需要别用。
+  `--mask-n` 的 3.0 是对位图掩膜逐角度拟合出来的，改大会变方。**手绘圆角矩形不等于这个形状**，别拿 `ImageDraw.rounded_rectangle` 凑。
 - 图形占比默认 **54%**（本机固定偏好，2026-12 用户定：主体偏小、留白多）；要更饱满用 62%，70% 已接近顶边。要求"加白色背景"用 `--mode glyph`。
 - 非白底板传 `--plate-color '#RRGGBB'`。
 - **看图验收**：ViewImage 打开 preview，确认底板完整、图形居中、没被裁切。比例不对就调 `--glyph` 重跑。

@@ -49,11 +49,29 @@ def _load_mask_image():
     return Image.fromarray(arr, 'L')
 
 
-def squircle_mask(canvas, size):
-    src = _load_mask_image()
+def squircle_mask(canvas, size, mode='analytic', exponent=3.0, ss=4):
+    """生成 squircle 形状的 alpha 掩膜（空白画布 canvas，底板边长 size）。
+
+    analytic（默认）：解析式超椭圆 |x|^n+|y|^n=1，按 ss 倍超采样统计边缘覆盖率
+    作为 alpha。位图掩膜只有 226px，放大到 900+ 会有明显阶梯/振铃，必须用解析式。
+    exponent=3.0 是对 assets/squircle-alpha.png 逐角度拟合出来的（n≈2.8~3.0）。
+    bitmap：旧行为，读 assets 里的位图掩膜（仅当解析式不可用时兜底）。
+    """
     m = Image.new('L', (canvas, canvas), 0)
-    m.paste(src.resize((size, size), Image.LANCZOS),
-            ((canvas - size) // 2, (canvas - size) // 2))
+    off = ((canvas - size) // 2,) * 2
+    if mode == 'bitmap':
+        m.paste(_load_mask_image().resize((size, size), Image.LANCZOS), off)
+        return m
+
+    import numpy as np
+
+    step = max(1, min(int(ss), max(1, 6000 // max(1, size))))  # 控住内存
+    inner = size * step
+    coord = ((np.arange(inner, dtype=np.float32) + 0.5) / inner) * 2.0 - 1.0
+    p = np.abs(coord) ** float(exponent)
+    d = p[:, None] + p[None, :]
+    cov = (d <= 1.0).reshape(size, step, size, step).mean(axis=(1, 3)) * 255.0
+    m.paste(Image.fromarray(cov.astype(np.uint8), 'L'), off)
     return m
 
 
@@ -77,14 +95,15 @@ def detect(src_img):
     return 'clip' if full else 'glyph', bb
 
 
-def build(src_path, mode, canvas, plate_ratio, glyph_ratio, plate_color, inner_ratio, out):
+def build(src_path, mode, canvas, plate_ratio, glyph_ratio, plate_color, inner_ratio, out,
+          mask_mode='analytic', mask_n=3.0):
     src = Image.open(src_path).convert('RGBA')
     if mode == 'auto':
         mode, _ = detect(src)
         print(f'[auto] 判定为 {mode} 模式')
 
     size = int(canvas * plate_ratio)
-    mask = squircle_mask(canvas, size)
+    mask = squircle_mask(canvas, size, mask_mode, mask_n)
 
     plate = Image.new('RGBA', (canvas, canvas), (0, 0, 0, 0))
     color = plate_color
@@ -136,12 +155,16 @@ def main():
     ap.add_argument('--plate-color', default=None, help='底板颜色 #RRGGBB，默认白')
     ap.add_argument('--inner-ratio', type=float, default=None, help='zoom 模式：图形占源图比例')
     ap.add_argument('--out', default=None)
+    ap.add_argument('--mask', default='analytic', choices=['analytic', 'bitmap'],
+                    help='底板形状来源：analytic=解析式超椭圆（默认，边缘平滑）；bitmap=assets 位图（会锯齿）')
+    ap.add_argument('--mask-n', type=float, default=3.0, help='超椭圆指数，3.0 与 assets 位图一致')
     ap.add_argument('--preview', default=None, help='另存一张 256 灰底预览')
     a = ap.parse_args()
 
     color = parse_color(a.plate_color) if a.plate_color else None
     out = a.out or os.path.join(os.getcwd(), 'plate.png')
-    mode, im, size = build(a.src, a.mode, a.canvas, a.plate, a.glyph, color, a.inner_ratio, out)
+    mode, im, size = build(a.src, a.mode, a.canvas, a.plate, a.glyph, color, a.inner_ratio, out,
+                           a.mask, a.mask_n)
     print(f'{os.path.basename(a.src)} -> {out}  {im.size}  mode={mode}  '
           f'底板 {a.plate:.0%}（{size}px）  图形 {a.glyph:.0%}')
 
