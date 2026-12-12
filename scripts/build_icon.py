@@ -16,8 +16,12 @@
   python3 build_icon.py icon.png --mode zoom --inner-ratio 0.641
   python3 build_icon.py icon.png --mode clip --plate-color '#ffffff' --out x.png
 
-产物是 1024 画布、底板满版（100%）的 PNG；再交给 set-app-icon.sh（--pad 1.0）。
-底板轮廓对齐补全计划图标包 res/ 里的实际图形：n≈2.73，满版无留白。
+产物是 1024 画布、底板占画布 90.6% 的 PNG；再交给 set-app-icon.sh（--pad 1.0）。
+底板轮廓对齐补全计划图标包 res/ 里的实际图形：n≈2.73。
+
+**尺寸取 0.906 而不是满版 1.0**（2026-12 实测）：图标包 res/ 的图确实是满版，
+但本机 Fluent-light 主题给所有系统应用画的是「底板占画布 90.6%、四周留 12/256 透明边」，
+满版的图标混在 Dock / 应用列表里会明显大一圈。要严格对齐图标包本身才用 --plate 1.0。
 """
 import argparse
 import os
@@ -152,7 +156,9 @@ def main():
     ap.add_argument('src')
     ap.add_argument('--mode', default='auto', choices=['auto', 'clip', 'glyph', 'zoom'])
     ap.add_argument('--canvas', type=int, default=1024)
-    ap.add_argument('--plate', type=float, default=1.0, help='底板占画布比例（默认 1.0 满版，与补全计划图标包一致）')
+    ap.add_argument('--plate', type=float, default=0.906,
+                    help='底板占画布比例（默认 0.906，对齐本机 Fluent-light 主题的 12/256 留白；'
+                         '要严格对齐补全计划图标包的满版用 1.0）')
     ap.add_argument('--glyph', type=float, default=0.54, help='图形占底板比例（本机固定偏好 0.54，要饱满用 0.62 / 0.70）')
     ap.add_argument('--plate-color', default=None, help='底板颜色 #RRGGBB，默认白')
     ap.add_argument('--inner-ratio', type=float, default=None, help='zoom 模式：图形占源图比例')

@@ -4,22 +4,23 @@
 # 本机 AnduinOS / GNOME Shell 50 上，改主题目录不生效，改这里才生效。
 #
 # 用法：
-#   ./set-app-icon.sh <源PNG> <desktop-id 或 desktop文件路径> [--pad 1.0] [--dry-run]
+#   ./set-app-icon.sh <源PNG> <desktop-id 或 desktop文件路径> [--pad 0.906] [--dry-run]
 # 例：
 #   ./set-app-icon.sh adobe.png org.kde.okular.desktop
-#   ./set-app-icon.sh adobe.png okular.desktop --pad 0.92 --dry-run
-# 提示：图标包原图与 build_icon.py 成品都是满版（底板占满画布），用默认 --pad 1.0；
-#       只有素材本身已经留过白时才用 --pad 0.92 再缩一圈。
+#   ./set-app-icon.sh adobe.png okular.desktop --pad 1.0 --dry-run
+# 提示：本机 Fluent-light 主题给系统应用画的是「底板占画布 90.6%」（四周留 12/256 透明边），
+#       所以默认 --pad 0.906 才能和别的图标一样大；--pad 1.0 是补全计划图标包的满版尺寸，
+#       混在 Dock / 应用列表里会明显大一圈。
 # 回滚：删 ~/.local/share/applications/<id>（旁边留有 .bak.* 备份）
 
 set -euo pipefail
 
 SRC_PNG="${1:-}"; TARGET="${2:-}"
-PAD="1.0"; DRY=0
+PAD="0.906"; DRY=0
 shift 2 2>/dev/null || true
 while [ $# -gt 0 ]; do
   case "$1" in
-    --pad) PAD="${2:-1.0}"; shift 2 ;;
+    --pad) PAD="${2:-0.906}"; shift 2 ;;
     --dry-run) DRY=1; shift ;;
     *) echo "未知参数: $1" >&2; exit 2 ;;
   esac
