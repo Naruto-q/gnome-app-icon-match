@@ -29,7 +29,7 @@ $SK/scripts/find-pack-icon.py "$APK" 夸克 --extract "$HOME/icon-work/pack"
 同关键词还会带出 `kuake_com_quark_browser`（夸克浏览器）、`kuakesaomiaowang_com_quark_scanking`（夸克扫描王），
 **这些不是同一个应用，别凑合。**
 
-安装用 **默认 `--pad 1.0`**（原图满版，与自建成品同一标准）：
+安装用 **默认 `--pad auto`**（原图满版，脚本会自动缩到本机主题的 0.906）：
 
 ```bash
 $SK/scripts/set-app-icon.sh ~/icon-work/pack/<drawable>.png <id>.desktop
@@ -59,8 +59,12 @@ $SK/scripts/set-app-icon.sh ~/icon-work/pack/<drawable>.png <id>.desktop
   （中位数 2.737，p25 2.66 / p75 2.77，与平均轮廓 IoU 0.995）；n=3.0 偏方，n=4/5 更方。
   `assets/squircle-alpha.png` 是同一批图标的平均 alpha（226×226），仅作 bitmap 兜底。
   不要自己用 `rounded_rectangle` 画：圆角半径和"鼓"的程度对不上，一排图标里会一眼看出异类。
-- 底板占画布 **100%（满版）**：四角透明、四边贴边。包内 226×226 图标的 alpha 包围盒
-  就是整张画布，旧的「92% + 4% 留白」会明显比包内小一圈，2026-12 已废弃。
+- 底板占画布 **90.6%**（2026-12 实测修正，别再按图标包做满版）：
+  包内 226×226 图标确实是满版（alpha 包围盒 = 整张画布），但**本机 Fluent-light 主题给所有
+  系统应用画的是 0.906** —— 256 画布上四周各留 12px 透明边，QQ / Chrome / Zotero / Nautilus
+  / Ptyxis 实测全是 0.906，68 个主题 SVG 抽样也是 0.906。
+  按包做满版（1.000）的图标混进 Dock / 应用列表会**明显比旁边大一圈**（2026-12 用户报过两次）。
+  要「和图标包逐像素一致」才用 `--plate 1.0`。
 - 图形占底板：
   - 满版作品（Qoder、MiniMax 这类自带底色的 art）：直接缩到 100% 被 squircle 裁切；
   - 透明底图形（GaussView、GIMP）：最长边 **54%~70%**。本机用户偏好主体偏小、留白多，**默认 54%**；要更饱满可用 62%，70% 已接近顶边；
@@ -75,12 +79,14 @@ $SK/scripts/set-app-icon.sh ~/icon-work/pack/<drawable>.png <id>.desktop
 本机实测：往主题目录（`~/.local/share/icons/<theme>/scalable/apps/`）、`hicolor` 逐尺寸铺图、
 `gtk-update-icon-cache` **全部无效**——Shell 仍渲染原图。
 
-`scripts/set-app-icon.sh <源PNG> <desktop-id> [--pad 1.0]` 已封装：
+`scripts/set-app-icon.sh <源PNG> <desktop-id> [--pad auto|0~1]` 已封装：
 写 `~/.local/share/icons/<app>/<app>-{256,512}.png` → 备份并重写用户层入口（只动 `Icon=`）
 → `update-desktop-database` → Gio 验证 `FileIcon` + 路径 + 同 ID 条目数。
 
-**`--pad` 别乱给**：图标包原图和 `build_icon.py` 成品都是满版，默认 `--pad 1.0`；
-只有素材本身已经留过白时才用 `--pad 0.92` 再缩一圈，否则外圈会比包内图标小一圈。
+**`--pad` 默认 `auto`，一般不用给**：脚本会量源图 alpha 包围盒——
+满版（>0.95）自动缩到 **0.906**，已经留过白（如 `build_icon.py` 成品）就原样投放，
+所以「包原图」和「自建成品」都能一步到位，也不会二次缩小。
+手动给数字时按字面执行：`1.0` 不缩（满版，Dock 里会大一圈），`0.92` 缩到 92%。
 
 ## 3. 任务栏/Dock 显示"齿轮"（最常见故障）
 
@@ -183,7 +189,7 @@ python3 $SK/scripts/build_icon.py <源图> --mode auto --glyph 0.54 \
         --out ~/icon-work/<app>-plate.png --preview ~/icon-work/<app>-preview.png
 
 # 4) 装
-$SK/scripts/set-app-icon.sh ~/icon-work/<app>-plate.png <id>.desktop --pad 1.0
+$SK/scripts/set-app-icon.sh ~/icon-work/<app>-plate.png <id>.desktop
 
 # 5) 诊断任务栏
 $SK/scripts/diagnose-icon.sh <id>.desktop

@@ -12,7 +12,8 @@
   ./find-pack-icon.py <图标包.apk> 夸克 --extract ~/icon-work   # 同时导出 PNG
   ./find-pack-icon.py <图标包.apk> com.quark.clouddrive --extract ~/icon-work
 
-导出的 PNG 已经「占满画布」，装桌面时用 set-app-icon.sh <png> <id>.desktop（默认 --pad 1.0），
+导出的 PNG 是「满版占满画布」，装桌面时用 set-app-icon.sh <png> <id>.desktop（默认 --pad auto，
+会自动缩到本机主题的 0.906），
 与 build_icon.py 成品同一标准，直接原样投放。
 """
 import argparse

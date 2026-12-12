@@ -16,7 +16,8 @@
   python3 build_icon.py icon.png --mode zoom --inner-ratio 0.641
   python3 build_icon.py icon.png --mode clip --plate-color '#ffffff' --out x.png
 
-产物是 1024 画布、底板占画布 90.6% 的 PNG；再交给 set-app-icon.sh（--pad 1.0）。
+产物是 1024 画布、底板占画布 90.6% 的 PNG；再交给 set-app-icon.sh（默认 --pad auto，
+成品已留白，不会再缩）。
 底板轮廓对齐补全计划图标包 res/ 里的实际图形：n≈2.73。
 
 **尺寸取 0.906 而不是满版 1.0**（2026-12 实测）：图标包 res/ 的图确实是满版，

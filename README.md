@@ -37,7 +37,7 @@ app-icon-plate/
     导出: /home/uer/icon-work/pack/kuakewangpan_com_quark_clouddrive.png
 ```
 
-命中且**确实是这个应用**就直接装（包内图是 226×226 满版超椭圆，用默认 `--pad 1.0`）：
+命中且**确实是这个应用**就直接装（包内图是 226×226 满版超椭圆，默认 `--pad auto` 会缩到 0.906）：
 
 ```bash
 ./scripts/set-app-icon.sh ~/icon-work/pack/kuakewangpan_com_quark_clouddrive.png <desktop-id>
@@ -69,15 +69,15 @@ python3 scripts/build_icon.py app.png --mode zoom --inner-ratio 0.641
 python3 scripts/build_icon.py app.png --mode clip --plate-color '#ffffff'
 
 # 2) 改装（会先备份原入口为 .bak.HHMMSS）
-./scripts/set-app-icon.sh plate.png <desktop-id> --pad 1.0
+./scripts/set-app-icon.sh plate.png <desktop-id>
 
 # 3) 没生效？先诊断
 ./scripts/diagnose-icon.sh <desktop-id>
 ```
 
-`--pad`：构建时底板已满版（占画布 100%），安装时用 `--pad 1.0` 原样投放；只有素材本身已经留过白时，才用 `--pad 0.92` 再缩一圈。
+`--pad`：默认 `auto`，量源图底板占比——满版就缩到 **0.906**（对齐本机 Fluent-light 主题里 QQ / Chrome / Zotero 的尺寸），已留白就原样投放，不会二次缩小。手动 `--pad 1.0` 是图标包满版尺寸，Dock 里会大一圈。
 
-常用参数：`--canvas 1024` `--plate 1.0` `--glyph 0.54` `--plate-color '#RRGGBB'` `--inner-ratio 0.641` `--preview 输出.png`
+常用参数：`--canvas 1024` `--plate 0.906` `--glyph 0.54` `--plate-color '#RRGGBB'` `--inner-ratio 0.641` `--preview 输出.png`
 
 ## 安装机制（为什么不是改系统目录）
 

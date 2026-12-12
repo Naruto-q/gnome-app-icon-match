@@ -4,23 +4,27 @@
 # 本机 AnduinOS / GNOME Shell 50 上，改主题目录不生效，改这里才生效。
 #
 # 用法：
-#   ./set-app-icon.sh <源PNG> <desktop-id 或 desktop文件路径> [--pad 0.906] [--dry-run]
+#   ./set-app-icon.sh <源PNG> <desktop-id 或 desktop文件路径> [--pad auto|0~1] [--dry-run]
 # 例：
 #   ./set-app-icon.sh adobe.png org.kde.okular.desktop
 #   ./set-app-icon.sh adobe.png okular.desktop --pad 1.0 --dry-run
-# 提示：本机 Fluent-light 主题给系统应用画的是「底板占画布 90.6%」（四周留 12/256 透明边），
-#       所以默认 --pad 0.906 才能和别的图标一样大；--pad 1.0 是补全计划图标包的满版尺寸，
-#       混在 Dock / 应用列表里会明显大一圈。
+# 尺寸约定（2026-12 实测）：本机 Fluent-light 主题给系统应用画的是「底板占画布 90.6%」
+#   （256 画布上四周各留 12px 透明边，QQ / Chrome / Zotero 全是这个值）。
+#   所以目标尺寸固定 **0.906**，写死成 TARGET_PAD。
+# --pad 默认 `auto`：量源图 alpha 包围盒，满版（>0.95）才缩到 0.906；
+#   已经留过白（比如 build_icon.py 的成品）就原样投放，避免二次缩小。
+#   手动指定数字时按字面执行（1.0 = 不缩，0.92 = 缩到 92%）。
 # 回滚：删 ~/.local/share/applications/<id>（旁边留有 .bak.* 备份）
 
 set -euo pipefail
 
 SRC_PNG="${1:-}"; TARGET="${2:-}"
-PAD="0.906"; DRY=0
+PAD="auto"; DRY=0
+TARGET_PAD="0.906"
 shift 2 2>/dev/null || true
 while [ $# -gt 0 ]; do
   case "$1" in
-    --pad) PAD="${2:-0.906}"; shift 2 ;;
+    --pad) PAD="${2:-auto}"; shift 2 ;;
     --dry-run) DRY=1; shift ;;
     *) echo "未知参数: $1" >&2; exit 2 ;;
   esac
@@ -63,20 +67,43 @@ if [ "$DRY" = "1" ]; then
 fi
 
 mkdir -p "$OUT_DIR"
-/usr/bin/python3 - "$SRC_PNG" "$OUT_DIR" "$APP" "$PAD" <<'PY'
+/usr/bin/python3 - "$SRC_PNG" "$OUT_DIR" "$APP" "$PAD" "$TARGET_PAD" <<'PY'
 import sys
+import numpy as np
 from PIL import Image
-src, outdir, app, pad = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4])
+
+src, outdir, app, pad_arg, target = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], float(sys.argv[5])
 im = Image.open(src).convert("RGBA")
+
+# 量源图底板占画布的比例（alpha 包围盒 / 最长边）
+a = np.asarray(im).astype(np.float32)[:, :, 3]
+ys, xs = np.nonzero(a > 127)
+if len(xs):
+    frac = max(xs.max() - xs.min() + 1, ys.max() - ys.min() + 1) / max(im.size)
+else:
+    frac = 1.0
+
+if pad_arg == "auto":
+    # 满版才缩；已经留过白就原样投放，避免二次缩小
+    pad = min(1.0, target / frac) if frac > 0.95 else 1.0
+    print(f"源图底板占 {frac:.3f} → 投放比例 {pad:.3f}（auto，目标 {target:.3f}）")
+else:
+    pad = float(pad_arg)
+    print(f"源图底板占 {frac:.3f} → 投放比例 {pad:.3f}（手动指定）")
+
 for size in (256, 512):
     if pad >= 1.0:
         canvas = im.resize((size, size), Image.LANCZOS)
     else:
-        inner = im.resize((int(size * pad), int(size * pad)), Image.LANCZOS)
+        inner = im.resize((int(round(size * pad)), int(round(size * pad))), Image.LANCZOS)
         canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
         off = (size - inner.width) // 2
         canvas.paste(inner, (off, off), inner)
     canvas.save(f"{outdir}/{app}-{size}.png", optimize=True)
+
+out = np.asarray(Image.open(f"{outdir}/{app}-256.png").convert("RGBA")).astype(np.float32)[:, :, 3]
+ys, xs = np.nonzero(out > 127)
+print(f"成品底板占 {(max(xs.max()-xs.min()+1, ys.max()-ys.min()+1))/256:.3f}（目标 {target:.3f}）")
 print("图标已生成:", f"{outdir}/{app}-256.png")
 PY
 

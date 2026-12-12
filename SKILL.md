@@ -43,8 +43,8 @@ $SK/scripts/find-pack-icon.py "$APK" 夸克 --extract "$HOME/icon-work/pack"
   $SK/scripts/set-app-icon.sh "$HOME/icon-work/pack/<drawable>.png" <id>.desktop
   ```
   导出的图是 226×226 **满版超椭圆**（alpha 包围盒就是整张画布，四角透明、四边贴边）。
-  但**本机主题的显示惯例是 0.906**（见第 4 步），所以要用 `--pad 0.906` 再缩一圈，
-  否则混在 Dock / 应用列表里会比其他应用大一圈；只有确实要「和图标包逐像素一致」时才 `--pad 1.0`。
+  直接跑脚本即可：默认 `--pad auto` 会把它缩到本机主题的 **0.906**（见第 4 步），
+  不缩的话混在 Dock / 应用列表里会比 QQ / Chrome 大一圈。
   这一步不需要 `build_icon.py`，也不要再套掩膜——原图本身就是那个形状。
 - **命中但不是这个应用**（要装「夸克网盘」，只搜到「夸克浏览器 / 夸克扫描王」）→ **不要凑合用**，
   走自建。
@@ -107,10 +107,11 @@ python3 $SK/scripts/build_icon.py <源图> --mode auto --glyph 0.54 \
 ### 5. 安装到桌面（自建成品）
 
 ```bash
-$SK/scripts/set-app-icon.sh ~/icon-work/<app>-plate.png <id>.desktop   # 默认 --pad 0.906
+$SK/scripts/set-app-icon.sh ~/icon-work/<app>-plate.png <id>.desktop   # 默认 --pad auto
 ```
 
-- 默认 `--pad 0.906`，和本机主题里其他应用一样大。要逐像素对齐补全计划图标包才 `--pad 1.0`。
+- 默认 `--pad auto`：量源图底板占比，满版就缩到 **0.906**，已留白就原样投放（不会二次缩小）。
+  手动 `--pad 1.0` 是逐像素对齐图标包满版的用法，混在 Dock 里会大一圈。
 - 脚本自动把原入口备份为 `.bak.<时分秒>`，只改 `Icon=` 一行，并用 Gio 验证
   `FileIcon` + 路径一致 + 同 ID 无重复条目。
 - 图标生效不需要注销。但运行中的窗口不会换图，要**完全退出应用再启动**。
@@ -136,4 +137,4 @@ X11/Wine 用 `xprop`），把入口的 `StartupWMClass` 改成那个值，
 - ❌ `sudo` / `pkexec`（容器 no-new-privs，必失败）
 - ❌ 改配色/描边/重画成"更像某家应用"——除非用户明确要求
 - ❌ 用 `--pad 1.0` 投放自建成品（底板满版 100%，在 Dock 里会比系统图标大一圈）
-- ❌ 二次留白（`--plate 1.0` 再 `--pad 0.906` 之外又缩一次）
+- ❌ 对已留白的成品再手动 `--pad 0.92`（二次留白，会比别的图标小一圈；`auto` 不会犯这个错）
