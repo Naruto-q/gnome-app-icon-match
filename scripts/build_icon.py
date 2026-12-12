@@ -119,7 +119,14 @@ def build(src_path, mode, canvas, plate_ratio, glyph_ratio, plate_color, inner_r
         color = px if px[3] == 255 else (255, 255, 255, 255)
         print(f'[zoom] 从源图取底板色 rgba{color}')
     color = color or (255, 255, 255, 255)
-    plate.paste(Image.new('RGBA', (canvas, canvas), color), (0, 0), mask)
+    if len(color) == 4 and color[3] == 255:
+        # 不透明底板：rgb 恒为底板色、只让 alpha 走掩膜。
+        # 别用 plate.paste(color, (0,0), mask) —— 会把边缘半透明像素往透明黑混，
+        # 浅色底板上就是一圈灰边（2026-12 teleagent / variety 都踩过）。
+        chans = [Image.new('L', (canvas, canvas), v) for v in color[:3]]
+        plate = Image.merge('RGBA', chans + [mask.convert('L')])
+    else:
+        plate.paste(Image.new('RGBA', (canvas, canvas), color), (0, 0), mask)
 
     if mode == 'clip':
         bb = src.getchannel('A').getbbox()
