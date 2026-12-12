@@ -50,8 +50,8 @@ $SK/scripts/set-app-icon.sh ~/icon-work/pack/<drawable>.png <id>.desktop
 - **白底+小图形型**（占 0.50~0.62）：**Chrome 0.58、Edge 0.58、360 浏览器 0.55、企业微信 0.62**。
   这类浏览器的包内图标就是「白超椭圆 + 五成多的 logo」，是设计选择，不是做小了。
 
-结论：包内图标**直接原样用**，不要按「主体应占 78%」去放大——放大就只能裁自己的底板，
-四角会被切烂。78% 是自建时的目标值，跟包内成品不是同一套标准。
+结论：包内图标**直接原样用**，不要按「主体应占 54%」去放大——放大就只能裁自己的底板，
+四角会被切烂。54% 是自建时的目标值，跟包内成品不是同一套标准。
 
 
 - 底板形状：**超椭圆 squircle**（不是普通圆角矩形）。轮廓直接取包内素材的 alpha，
@@ -61,8 +61,8 @@ $SK/scripts/set-app-icon.sh ~/icon-work/pack/<drawable>.png <id>.desktop
   画布 100% 贴边会在 Dock/网格里显大一圈。
 - 图形占底板：
   - 满版作品（Qoder、MiniMax 这类自带底色的 art）：直接缩到 92% 被 squircle 裁切；
-  - 透明底图形（GaussView、GIMP）：最长边 **78%~86%**。本机用户偏好主体偏小、留白多，**默认 78%**；要更饱满可用 84%，86% 会顶边；
-  - 自带白底板但图形偏小（TeleAgent 只有 64%）：把整张源图放大到「图形 = 底板 78%」再叠，
+  - 透明底图形（GaussView、GIMP）：最长边 **54%~70%**。本机用户偏好主体偏小、留白多，**默认 54%**；要更饱满可用 62%，70% 已接近顶边；
+  - 自带白底板但图形偏小（TeleAgent 只有 64%）：把整张源图放大到「图形 = 底板 54%」再叠，
     底板同色时看不出接缝。
 - 配色：**不改原图配色**。除非用户明确要求（如"加白色背景"），否则只做几何规整，
   不换色、不描边、不加重绘元素——换色容易变成"看起来像别家的应用"。
@@ -150,7 +150,7 @@ cat /usr/share/applications/<id>.desktop   # 或 ~/.local/share/applications/
 #    或 <app>/icon.png；实在没有就从可执行文件里抽（Wine 程序看安装目录）
 
 # 3) 出图
-python3 $SK/scripts/build_icon.py <源图> --mode auto --glyph 0.78 \
+python3 $SK/scripts/build_icon.py <源图> --mode auto --glyph 0.54 \
         --out ~/icon-work/<app>-plate.png --preview ~/icon-work/<app>-preview.png
 
 # 4) 装

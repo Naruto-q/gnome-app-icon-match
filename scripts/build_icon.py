@@ -6,13 +6,13 @@
   clip   源图自己就是满版方形底板（Qoder / MiniMax 那种，art 占满画布）
          → 按 alpha 包围盒裁边，缩放到画布 92%，用 squircle 掩膜裁形状
   glyph  源图是透明底的图形，没有底板（GaussView / GIMP 那种）
-         → 画一块底板（默认纯白），图形按包围盒缩放到「最长边 = 底板 78%」居中
+         → 画一块底板（默认纯白），图形按包围盒缩放到「最长边 = 底板 54%」居中
   zoom   源图自带底板，但里面的图形明显偏小（TeleAgent：图只占 64%）
-         → 画同色底板，整张源图放大到「图 = 底板 78%」再叠上去，靠底色相同消除接缝
+         → 画同色底板，整张源图放大到「图 = 底板 54%」再叠上去，靠底色相同消除接缝
 
 用法：
   python3 build_icon.py <源图>                        # 自动判断模式，输出到当前目录
-  python3 build_icon.py gv256.png --mode glyph --glyph 0.78
+  python3 build_icon.py gv256.png --mode glyph --glyph 0.54
   python3 build_icon.py icon.png --mode zoom --inner-ratio 0.641
   python3 build_icon.py icon.png --mode clip --plate-color '#ffffff' --out x.png
 
@@ -132,7 +132,7 @@ def main():
     ap.add_argument('--mode', default='auto', choices=['auto', 'clip', 'glyph', 'zoom'])
     ap.add_argument('--canvas', type=int, default=1024)
     ap.add_argument('--plate', type=float, default=0.92, help='底板占画布比例')
-    ap.add_argument('--glyph', type=float, default=0.78, help='图形占底板比例（本机偏好 0.78，更饱满用 0.84）')
+    ap.add_argument('--glyph', type=float, default=0.54, help='图形占底板比例（本机固定偏好 0.54，要饱满用 0.62 / 0.70）')
     ap.add_argument('--plate-color', default=None, help='底板颜色 #RRGGBB，默认白')
     ap.add_argument('--inner-ratio', type=float, default=None, help='zoom 模式：图形占源图比例')
     ap.add_argument('--out', default=None)

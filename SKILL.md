@@ -70,8 +70,8 @@ cat ~/.local/share/applications/<id>.desktop 2>/dev/null   # 用户层优先级�
 | 源图特征 | 模式 | 说明 |
 |---|---|---|
 | 自带底色/满版方形 art（Qoder、MiniMax） | `clip` | 裁 alpha 边 → 缩到画布 92% → squircle 掩膜 |
-| 透明底图形，没有底板（GaussView、GIMP） | `glyph` | 铺底板（默认白）→ 图形最长边 = 底板 78% |
-| 自带底板但图形明显偏小（TeleAgent 只占 64%） | `zoom` | 整张源图放大到「图形 = 底板 78%」再叠，靠同色消接缝 |
+| 透明底图形，没有底板（GaussView、GIMP） | `glyph` | 铺底板（默认白）→ 图形最长边 = 底板 54% |
+| 自带底板但图形明显偏小（TeleAgent 只占 64%） | `zoom` | 整张源图放大到「图形 = 底板 54%」再叠，靠同色消接缝 |
 
 拿不准就用 `--mode auto`（包围盒占满画布 → `clip`，否则 `glyph`）。
 `zoom` 需要先量出图形占源图的比例，传给 `--inner-ratio`：
@@ -88,12 +88,12 @@ ys,xs=np.where(m); print((xs.max()-xs.min()+1)/im.width, (ys.max()-ys.min()+1)/i
 
 ```bash
 SK=~/.workbuddy/skills/app-icon-plate
-python3 $SK/scripts/build_icon.py <源图> --mode auto --glyph 0.78 \
+python3 $SK/scripts/build_icon.py <源图> --mode auto --glyph 0.54 \
         --out ~/icon-work/<app>-plate.png --preview ~/icon-work/<app>-preview.png
 ```
 
 - 底板占比默认 92%（别改，改了就和图标包不齐）。
-- 图形占比默认 78%（本机偏好：主体偏小、留白多）；想更饱满再上 84%，86% 会顶边。要求"加白色背景"用 `--mode glyph`。
+- 图形占比默认 **54%**（本机固定偏好，2026-12 用户定：主体偏小、留白多）；要更饱满用 62%，70% 已接近顶边。要求"加白色背景"用 `--mode glyph`。
 - 非白底板传 `--plate-color '#RRGGBB'`。
 - **看图验收**：ViewImage 打开 preview，确认底板完整、图形居中、没被裁切。比例不对就调 `--glyph` 重跑。
 
