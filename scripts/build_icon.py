@@ -4,7 +4,7 @@
 三种模式（先看图判断，拿不准就试 --mode auto）：
 
   clip   源图自己就是满版方形底板（Qoder / MiniMax 那种，art 占满画布）
-         → 按 alpha 包围盒裁边，缩放到画布 92%，用 squircle 掩膜裁形状
+         → 按 alpha 包围盒裁边，缩放到画布 100%，用 squircle 掩膜裁形状
   glyph  源图是透明底的图形，没有底板（GaussView / GIMP 那种）
          → 画一块底板（默认纯白），图形按包围盒缩放到「最长边 = 底板 54%」居中
   zoom   源图自带底板，但里面的图形明显偏小（TeleAgent：图只占 64%）
@@ -16,7 +16,8 @@
   python3 build_icon.py icon.png --mode zoom --inner-ratio 0.641
   python3 build_icon.py icon.png --mode clip --plate-color '#ffffff' --out x.png
 
-产物是 1024 画布、底板占 92% 的 PNG；再交给 set-app-icon.sh（记得 --pad 1.0）。
+产物是 1024 画布、底板满版（100%）的 PNG；再交给 set-app-icon.sh（--pad 1.0）。
+底板轮廓对齐补全计划图标包 res/ 里的实际图形：n≈2.73，满版无留白。
 """
 import argparse
 import os
@@ -49,12 +50,13 @@ def _load_mask_image():
     return Image.fromarray(arr, 'L')
 
 
-def squircle_mask(canvas, size, mode='analytic', exponent=3.0, ss=4):
+def squircle_mask(canvas, size, mode='analytic', exponent=2.73, ss=4):
     """生成 squircle 形状的 alpha 掩膜（空白画布 canvas，底板边长 size）。
 
     analytic（默认）：解析式超椭圆 |x|^n+|y|^n=1，按 ss 倍超采样统计边缘覆盖率
     作为 alpha。位图掩膜只有 226px，放大到 900+ 会有明显阶梯/振铃，必须用解析式。
-    exponent=3.0 是对 assets/squircle-alpha.png 逐角度拟合出来的（n≈2.8~3.0）。
+    exponent=2.73 是对补全计划图标包 res/ 里 400 张 226×226 满版图标平均轮廓
+    逐角度拟合出来的（中位数 2.737，p25 2.66 / p75 2.77；n=3.0 会明显偏方）。
     bitmap：旧行为，读 assets 里的位图掩膜（仅当解析式不可用时兜底）。
     """
     m = Image.new('L', (canvas, canvas), 0)
@@ -96,7 +98,7 @@ def detect(src_img):
 
 
 def build(src_path, mode, canvas, plate_ratio, glyph_ratio, plate_color, inner_ratio, out,
-          mask_mode='analytic', mask_n=3.0):
+          mask_mode='analytic', mask_n=2.73):
     src = Image.open(src_path).convert('RGBA')
     if mode == 'auto':
         mode, _ = detect(src)
@@ -150,14 +152,14 @@ def main():
     ap.add_argument('src')
     ap.add_argument('--mode', default='auto', choices=['auto', 'clip', 'glyph', 'zoom'])
     ap.add_argument('--canvas', type=int, default=1024)
-    ap.add_argument('--plate', type=float, default=0.92, help='底板占画布比例')
+    ap.add_argument('--plate', type=float, default=1.0, help='底板占画布比例（默认 1.0 满版，与补全计划图标包一致）')
     ap.add_argument('--glyph', type=float, default=0.54, help='图形占底板比例（本机固定偏好 0.54，要饱满用 0.62 / 0.70）')
     ap.add_argument('--plate-color', default=None, help='底板颜色 #RRGGBB，默认白')
     ap.add_argument('--inner-ratio', type=float, default=None, help='zoom 模式：图形占源图比例')
     ap.add_argument('--out', default=None)
     ap.add_argument('--mask', default='analytic', choices=['analytic', 'bitmap'],
                     help='底板形状来源：analytic=解析式超椭圆（默认，边缘平滑）；bitmap=assets 位图（会锯齿）')
-    ap.add_argument('--mask-n', type=float, default=3.0, help='超椭圆指数，3.0 与 assets 位图一致')
+    ap.add_argument('--mask-n', type=float, default=2.73, help='超椭圆指数，2.73 对齐图标包 res/ 实测轮廓（2.6~2.8）')
     ap.add_argument('--preview', default=None, help='另存一张 256 灰底预览')
     a = ap.parse_args()
 

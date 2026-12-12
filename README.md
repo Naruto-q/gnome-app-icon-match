@@ -37,7 +37,7 @@ app-icon-plate/
     导出: /home/uer/icon-work/pack/kuakewangpan_com_quark_clouddrive.png
 ```
 
-命中且**确实是这个应用**就直接装（包内图是 226×226 满版超椭圆，用默认 `--pad 0.92`）：
+命中且**确实是这个应用**就直接装（包内图是 226×226 满版超椭圆，用默认 `--pad 1.0`）：
 
 ```bash
 ./scripts/set-app-icon.sh ~/icon-work/pack/kuakewangpan_com_quark_clouddrive.png <desktop-id>
@@ -53,7 +53,7 @@ Linux 桌面上，一个应用的图标往往有三种互不相干的来源：�
 
 | 源图长什么样 | 用什么模式 | 怎么做 |
 |---|---|---|
-| 自带满版方形底板（art 撑满画布） | `clip` | 按 alpha 裁边 → 缩放到画布 92% → squircle 掩膜裁形状 |
+| 自带满版方形底板（art 撑满画布） | `clip` | 按 alpha 裁边 → 缩放到画布 100% → squircle 掩膜裁形状 |
 | 透明底图形，没有底板 | `glyph` | 画一块底板（默认纯白）→ 图形缩到「最长边 = 底板 54%」居中 |
 | 自带底板，但里面图形明显偏小 | `zoom` | 画同色底板 → 整张源图放大到「图形 = 底板 54%」叠上去，靠底色相同消接缝 |
 
@@ -75,9 +75,9 @@ python3 scripts/build_icon.py app.png --mode clip --plate-color '#ffffff'
 ./scripts/diagnose-icon.sh <desktop-id>
 ```
 
-`--pad`：构建时底板已占画布 92%，所以安装时用 `--pad 1.0` 原样投放；如果素材本身已经留过白，用 `--pad 0.92` 再缩一圈。
+`--pad`：构建时底板已满版（占画布 100%），安装时用 `--pad 1.0` 原样投放；只有素材本身已经留过白时，才用 `--pad 0.92` 再缩一圈。
 
-常用参数：`--canvas 1024` `--plate 0.92` `--glyph 0.54` `--plate-color '#RRGGBB'` `--inner-ratio 0.641` `--preview 输出.png`
+常用参数：`--canvas 1024` `--plate 1.0` `--glyph 0.54` `--plate-color '#RRGGBB'` `--inner-ratio 0.641` `--preview 输出.png`
 
 ## 安装机制（为什么不是改系统目录）
 

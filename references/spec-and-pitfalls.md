@@ -29,15 +29,15 @@ $SK/scripts/find-pack-icon.py "$APK" 夸克 --extract "$HOME/icon-work/pack"
 同关键词还会带出 `kuake_com_quark_browser`（夸克浏览器）、`kuakesaomiaowang_com_quark_scanking`（夸克扫描王），
 **这些不是同一个应用，别凑合。**
 
-安装用 **默认 `--pad 0.92`**（原图已占满画布）：
+安装用 **默认 `--pad 1.0`**（原图满版，与自建成品同一标准）：
 
 ```bash
 $SK/scripts/set-app-icon.sh ~/icon-work/pack/<drawable>.png <id>.desktop
 ```
 
-不要 `--pad 1.0`（那是自建成品「底板已 92%」的参数），也不要再 `build_icon.py` 套掩膜。
-实测四张混排（Qoder / TeleAgent / GaussView / 包内夸克）在 512 下 alpha 包围盒都是 472px、左上留白 20px，
-差 1px 以内；包内实色紫底在 48px 下显得"更满"是颜色饱和造成的，不是尺寸不一致。
+不要再 `build_icon.py` 套掩膜。实测 512 下 alpha 包围盒：包内原图 **512px（无留白）**，
+`build_icon.py` 新成品也是 **512px**，差 0；旧的「92% 标准」是 472px、左上留白 20px，已废弃
+（2026-12 用户要求外圈大小/轮廓直接对齐包内图）。
 
 ## 1. 图标长什么样（规格）
 
@@ -54,13 +54,15 @@ $SK/scripts/set-app-icon.sh ~/icon-work/pack/<drawable>.png <id>.desktop
 四角会被切烂。54% 是自建时的目标值，跟包内成品不是同一套标准。
 
 
-- 底板形状：**超椭圆 squircle**（不是普通圆角矩形）。轮廓直接取包内素材的 alpha，
-  本 skill 内嵌为 `assets/squircle-alpha.png`（由 `iconpack-work/res/nY9.png` 的 alpha 导出，226×226）。
+- 底板形状：**超椭圆 squircle**（不是普通圆角矩形），指数 **n≈2.73**。
+  由图标包 `res/` 里 400 张 226×226 满版图标取 alpha 平均后逐角度拟合得到
+  （中位数 2.737，p25 2.66 / p75 2.77，与平均轮廓 IoU 0.995）；n=3.0 偏方，n=4/5 更方。
+  `assets/squircle-alpha.png` 是同一批图标的平均 alpha（226×226），仅作 bitmap 兜底。
   不要自己用 `rounded_rectangle` 画：圆角半径和"鼓"的程度对不上，一排图标里会一眼看出异类。
-- 底板占画布 **92%**，居中留白 4%（画布 1024 → 底板 942）。
-  画布 100% 贴边会在 Dock/网格里显大一圈。
+- 底板占画布 **100%（满版）**：四角透明、四边贴边。包内 226×226 图标的 alpha 包围盒
+  就是整张画布，旧的「92% + 4% 留白」会明显比包内小一圈，2026-12 已废弃。
 - 图形占底板：
-  - 满版作品（Qoder、MiniMax 这类自带底色的 art）：直接缩到 92% 被 squircle 裁切；
+  - 满版作品（Qoder、MiniMax 这类自带底色的 art）：直接缩到 100% 被 squircle 裁切；
   - 透明底图形（GaussView、GIMP）：最长边 **54%~70%**。本机用户偏好主体偏小、留白多，**默认 54%**；要更饱满可用 62%，70% 已接近顶边；
   - 自带白底板但图形偏小（TeleAgent 只有 64%）：把整张源图放大到「图形 = 底板 54%」再叠，
     底板同色时看不出接缝。
@@ -73,12 +75,12 @@ $SK/scripts/set-app-icon.sh ~/icon-work/pack/<drawable>.png <id>.desktop
 本机实测：往主题目录（`~/.local/share/icons/<theme>/scalable/apps/`）、`hicolor` 逐尺寸铺图、
 `gtk-update-icon-cache` **全部无效**——Shell 仍渲染原图。
 
-`scripts/set-app-icon.sh <源PNG> <desktop-id> [--pad 0.92]` 已封装：
+`scripts/set-app-icon.sh <源PNG> <desktop-id> [--pad 1.0]` 已封装：
 写 `~/.local/share/icons/<app>/<app>-{256,512}.png` → 备份并重写用户层入口（只动 `Icon=`）
 → `update-desktop-database` → Gio 验证 `FileIcon` + 路径 + 同 ID 条目数。
 
-**`--pad` 别乱给**：源图已经是「底板占画布 92%」的成品时必须 `--pad 1.0`，
-否则二次留白会显得比同排图标小一圈。
+**`--pad` 别乱给**：图标包原图和 `build_icon.py` 成品都是满版，默认 `--pad 1.0`；
+只有素材本身已经留过白时才用 `--pad 0.92` 再缩一圈，否则外圈会比包内图标小一圈。
 
 ## 3. 任务栏/Dock 显示"齿轮"（最常见故障）
 

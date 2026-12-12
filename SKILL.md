@@ -42,8 +42,8 @@ $SK/scripts/find-pack-icon.py "$APK" 夸克 --extract "$HOME/icon-work/pack"
   ```bash
   $SK/scripts/set-app-icon.sh "$HOME/icon-work/pack/<drawable>.png" <id>.desktop
   ```
-  导出的图是 226×226 **满版超椭圆**（alpha 包围盒就是整张画布），所以用**默认 `--pad 0.92`**
-  缩到画布 92%，**千万不要 `--pad 1.0`**（那是自建成品的参数，会给原图二次留白 / 显大）。
+  导出的图是 226×226 **满版超椭圆**（alpha 包围盒就是整张画布，四角透明、四边贴边），
+  用**默认 `--pad 1.0`** 原样投放，和图标包里的显示大小完全一致。
   这一步不需要 `build_icon.py`，也不要再套掩膜——原图本身就是那个形状。
 - **命中但不是这个应用**（要装「夸克网盘」，只搜到「夸克浏览器 / 夸克扫描王」）→ **不要凑合用**，
   走自建。
@@ -69,7 +69,7 @@ cat ~/.local/share/applications/<id>.desktop 2>/dev/null   # 用户层优先级�
 
 | 源图特征 | 模式 | 说明 |
 |---|---|---|
-| 自带底色/满版方形 art（Qoder、MiniMax） | `clip` | 裁 alpha 边 → 缩到画布 92% → squircle 掩膜 |
+| 自带底色/满版方形 art（Qoder、MiniMax） | `clip` | 裁 alpha 边 → 缩到画布 100% → squircle 掩膜 |
 | 透明底图形，没有底板（GaussView、GIMP） | `glyph` | 铺底板（默认白）→ 图形最长边 = 底板 54% |
 | 自带底板但图形明显偏小（TeleAgent 只占 64%） | `zoom` | 整张源图放大到「图形 = 底板 54%」再叠，靠同色消接缝 |
 
@@ -92,10 +92,12 @@ python3 $SK/scripts/build_icon.py <源图> --mode auto --glyph 0.54 \
         --out ~/icon-work/<app>-plate.png --preview ~/icon-work/<app>-preview.png
 ```
 
-- 底板占比默认 92%（别改，改了就和图标包不齐）。
-- 底板形状默认走**解析式超椭圆**（`--mask analytic --mask-n 3.0`，按 4 倍超采样算边缘覆盖率，任意画布尺寸都平滑）。
-  旧行为 `--mask bitmap` 读 `assets/squircle-alpha.png`（只有 226px），放大到 942px 会出现肉眼可见的阶梯/振翅，除非特殊需要别用。
-  `--mask-n` 的 3.0 是对位图掩膜逐角度拟合出来的，改大会变方。**手绘圆角矩形不等于这个形状**，别拿 `ImageDraw.rounded_rectangle` 凑。
+- 底板占比默认 **100%（满版）**，对齐补全计划图标包 `res/` 里的实际图：226×226 画布上
+  alpha 包围盒就是整张画布，四角透明、四边贴边，没有 4% 留白。
+- 底板形状默认走**解析式超椭圆**（`--mask analytic --mask-n 2.73`，按 4 倍超采样算边缘覆盖率，任意画布尺寸都平滑）。
+  旧行为 `--mask bitmap` 读 `assets/squircle-alpha.png`（只有 226px），放大到 1024 会出现肉眼可见的阶梯/振翅，除非特殊需要别用。
+  `--mask-n` 的 2.73 是对图标包 `res/` 400 张 226×226 满版图标平均轮廓逐角度拟合出来的
+  （中位数 2.737，p25 2.66 / p75 2.77；IoU 0.995）。n=3.0 会明显偏方，n=4/5 或 `ImageDraw.rounded_rectangle` 更方，别自己拍。
 - 图形占比默认 **54%**（本机固定偏好，2026-12 用户定：主体偏小、留白多）；要更饱满用 62%，70% 已接近顶边。要求"加白色背景"用 `--mode glyph`。
 - 非白底板传 `--plate-color '#RRGGBB'`。
 - **看图验收**：ViewImage 打开 preview，确认底板完整、图形居中、没被裁切。比例不对就调 `--glyph` 重跑。
@@ -106,8 +108,8 @@ python3 $SK/scripts/build_icon.py <源图> --mode auto --glyph 0.54 \
 $SK/scripts/set-app-icon.sh ~/icon-work/<app>-plate.png <id>.desktop --pad 1.0
 ```
 
-- 产物已是「底板占画布 92%」，**必须 `--pad 1.0`**，否则二次留白会显小。
-  （**包里导出的原图相反，用默认 `--pad 0.92`**，见第 1 步。）
+- 产物已是「底板满版（100%）」，直接 `--pad 1.0` 原样投放。
+  （**包里导出的原图同样用 `--pad 1.0`**，见第 1 步；两者大小一致。）
 - 脚本自动把原入口备份为 `.bak.<时分秒>`，只改 `Icon=` 一行，并用 Gio 验证
   `FileIcon` + 路径一致 + 同 ID 无重复条目。
 - 图标生效不需要注销。但运行中的窗口不会换图，要**完全退出应用再启动**。
@@ -132,4 +134,4 @@ X11/Wine 用 `xprop`），把入口的 `StartupWMClass` 改成那个值，
 - ❌ 往 `~/.local/share/icons/<theme>/scalable/apps/` 或 `hicolor` 逐尺寸铺图（本机实测无效）
 - ❌ `sudo` / `pkexec`（容器 no-new-privs，必失败）
 - ❌ 改配色/描边/重画成"更像某家应用"——除非用户明确要求
-- ❌ 给成品图再套一层 `--pad 0.92`（二次留白）
+- ❌ 给满版成品再套一层 `--pad 0.92`（二次留白，外圈会比图标包小一圈）

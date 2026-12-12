@@ -4,21 +4,22 @@
 # 本机 AnduinOS / GNOME Shell 50 上，改主题目录不生效，改这里才生效。
 #
 # 用法：
-#   ./set-app-icon.sh <源PNG> <desktop-id 或 desktop文件路径> [--pad 0.92] [--dry-run]
+#   ./set-app-icon.sh <源PNG> <desktop-id 或 desktop文件路径> [--pad 1.0] [--dry-run]
 # 例：
 #   ./set-app-icon.sh adobe.png org.kde.okular.desktop
-#   ./set-app-icon.sh adobe.png okular.desktop --pad 0.86 --dry-run
-# 提示：源图若已经做过留白（底板只占画布 92%），请用 --pad 1.0，否则会二次留白显得偏小。
+#   ./set-app-icon.sh adobe.png okular.desktop --pad 0.92 --dry-run
+# 提示：图标包原图与 build_icon.py 成品都是满版（底板占满画布），用默认 --pad 1.0；
+#       只有素材本身已经留过白时才用 --pad 0.92 再缩一圈。
 # 回滚：删 ~/.local/share/applications/<id>（旁边留有 .bak.* 备份）
 
 set -euo pipefail
 
 SRC_PNG="${1:-}"; TARGET="${2:-}"
-PAD="0.92"; DRY=0
+PAD="1.0"; DRY=0
 shift 2 2>/dev/null || true
 while [ $# -gt 0 ]; do
   case "$1" in
-    --pad) PAD="${2:-0.92}"; shift 2 ;;
+    --pad) PAD="${2:-1.0}"; shift 2 ;;
     --dry-run) DRY=1; shift ;;
     *) echo "未知参数: $1" >&2; exit 2 ;;
   esac
