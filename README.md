@@ -13,6 +13,7 @@ app-icon-plate/
 │   ├── find-pack-icon.py         # ① 先在图标包 APK 里找现成图标（默认第一步）
 │   ├── build_icon.py             # ② 包里没有才自建：clip / glyph / zoom 三种模式
 │   ├── set-app-icon.sh           # 装进用户层入口（Icon= 绝对路径）+ Gio 校验 + 备份
+│   ├── check-icon.py             # ③ 验收：六项指标 PASS/WARN/FAIL（退出码 1 = 有 FAIL）
 │   └── diagnose-icon.sh          # 排查「图标不生效 / 显示齿轮」
 └── assets/
     ├── squircle-alpha.png        # 底板轮廓的 alpha 通道（226×226）
@@ -71,13 +72,31 @@ python3 scripts/build_icon.py app.png --mode clip --plate-color '#ffffff'
 # 2) 改装（会先备份原入口为 .bak.HHMMSS）
 ./scripts/set-app-icon.sh plate.png <desktop-id>
 
-# 3) 没生效？先诊断
+# 3) 验收（六项：底板 0.906 / IoU n=2.73 / 主体 0.54 / 居中 / 边缘 rgb / 64px 复测）
+./scripts/check-icon.py <desktop-id>
+./scripts/check-icon.py <desktop-id> --quiet; echo rc=$?    # rc=1 表示有 FAIL
+
+# 4) 没生效？先诊断
 ./scripts/diagnose-icon.sh <desktop-id>
 ```
 
 `--pad`：默认 `auto`，量源图底板占比——满版就缩到 **0.906**（对齐本机 Fluent-light 主题里 QQ / Chrome / Zotero 的尺寸），已留白就原样投放，不会二次缩小。手动 `--pad 1.0` 是图标包满版尺寸，Dock 里会大一圈。
 
 常用参数：`--canvas 1024` `--plate 0.906` `--glyph 0.54` `--plate-color '#RRGGBB'` `--inner-ratio 0.641` `--preview 输出.png`
+
+## 一套锁死的数值
+
+| 参数 | 值 | 说明 |
+|---|---|---|
+| 底板占画布 | **0.906** | 四周留 12/256 透明边；对齐 Fluent-light 主题（QQ / Chrome / Zotero 实测都是 0.906）。满版 1.000 在 Dock 里会明显大一圈 |
+| 底板轮廓 | **超椭圆 n=2.73** | 解析式 4× 超采样；`n=3.0` 偏方，`rounded_rectangle` 更方 |
+| 主体占底板 | **0.54** | 画布上约 0.489，主体偏小、留白多 |
+| `--pad` | **`auto`** | 满版源自动缩到 0.906，已留白源原样投放（不二次缩小） |
+| 底板 rgb | **恒等于底板色** | 不透明底板必须 `Image.merge([R,G,B,mask])`；`paste(color, mask)` 会留一圈灰边 |
+
+这些值不是随手定的，都是量出来的：0.906 来自主题里 68 个 SVG 抽样 + Dock 里 QQ/Chrome/Zotero；
+2.73 来自图标包 `res/` 400 张平均轮廓逐角度拟合（IoU 0.995）；0.54 是用户偏好。
+`check-icon.py` 就是把这张表变成可执行断言。
 
 ## 安装机制（为什么不是改系统目录）
 

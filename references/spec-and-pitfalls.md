@@ -73,6 +73,55 @@ $SK/scripts/set-app-icon.sh ~/icon-work/pack/<drawable>.png <id>.desktop
 - 配色：**不改原图配色**。除非用户明确要求（如"加白色背景"），否则只做几何规整，
   不换色、不描边、不加重绘元素——换色容易变成"看起来像别家的应用"。
 
+### 1.1 不透明底板的边缘必须「rgb 恒定、只让 alpha 变」
+
+做底板时唯一正确的写法：
+
+```python
+white = Image.new('L', (size, size), 255)
+base = Image.merge('RGBA', [white, white, white, mask])   # rgb 恒为底板色
+```
+
+**别用** `base.paste(Image.new('RGBA', ..., color), (0, 0), mask)`：`paste` 的 mask 语义是
+「按 mask 把源叠到目标上」，边缘半透明像素会跟底层（透明黑 `(0,0,0,0)`）做混合，
+rgb 被拉向黑色，浅色底板上就是**一圈灰边**。
+
+实测数据（半透明像素的 rgb 均值，白底板应为 255）：
+
+| 图标 | 错误写法 | 正确写法 |
+|---|---|---|
+| variety 第一版 | 166.8 | 255.0 |
+| TeleAgent v3 | 130（三通道一致） | 255.0 |
+| `fix2/gimp-512.png` | 163.9 | 未修 |
+
+肉眼感受：在白/浅色背景上看是「底板边缘有一道脏灰描边」，在深色背景上不明显，所以容易漏。
+`check-icon.py` 的「边缘 rgb 偏差」项就是查这个：variety/teleagent/avogadro 都是 **0.0**，
+带灰边的是 **131~144**（FAIL），旧 `rebuild-plate.py` 二次合成的轻微暗边是 **20~56**（WARN）。
+
+### 1.2 怎么正确量「主体占多少」（别量成整块底板）
+
+- **纯色底板**：主体 = 「到白色/底板色的距离」大于阈值。**不要**用二次曲面拟合底板
+  （`_quad_plate`）—— 主体很大时会把握把拉偏，连主体中心都会被判成底板（TeleAgent 踩过）。
+- **主体可能是多块连通域**：TeleAgent 是「A 形 + 右上星芒」两块，按面积阈值（≥150px）全保留，
+  只取 `largest` 会把星芒吃掉。
+- **量 bbox 时要排掉底板边缘**：加两个约束 `alpha > 250` 且距画布边 > 6%，
+  否则抗锯齿边缘/暗边会被算进主体，量出来直接是 0.906（整个底板）。
+- **渐变/图案底板**（Clash Verge、icalingua++ 这类 clip 满版图）没有「主体占比」这个概念，
+  别硬量，量出来会是 0.96。
+- 验收一律用 `scripts/check-icon.py`，它已经处理好上面这些坑。
+
+### 1.3 换主体素材时的源图优先级
+
+1. 应用自带的 SVG/大图（`rsvg-convert -w 1024` 渲染，别拉伸小 PNG）：
+   flatpak 在 `/var/lib/flatpak/exports/share/icons/**/scalable/apps/*.svg`，
+   deb 包里的资源常在 `/usr/lib/python3/dist-packages/<app>/data/media/*.svg`（Variety 就是这样）。
+2. `~/.local/share/icons/hicolor/**/<name>.png`（512 / 256）。
+3. `/opt/<app>/resources/icon.png`。
+
+**「用应用原始图标、不用主题图标」**时特别注意：Fluent-light 主题里同名 SVG 是重绘版，
+外观和应用官方图标完全不同（Variety 就是主题版是蓝色壁纸显示器、官方版是黄绿屏显示器）。
+用户说「用原始图标」时要去应用自己的目录找，不要拿主题 SVG。
+
 ## 2. 装到桌面的正确姿势
 
 `.desktop` 的 `Icon=` 一律改成 **PNG 绝对路径**（Gio 解析为 `FileIcon`），绕开图标主题查找。
@@ -162,6 +211,10 @@ sha256sum /opt/Qoder-CN/resources/application-icons/qoder-dark.png   # 与上面
 
 ## 4. 排查工具与限制（本机 AnduinOS / GNOME Shell 50.1 / Wayland）
 
+- `scripts/check-icon.py <id>.desktop` —— **验收神器**，一次打出六项指标 + PASS/WARN/FAIL：
+  底板占画布、轮廓 IoU vs n=2.73、主体/底板、主体居中、边缘 rgb 偏差、64px 复测底板。
+  `--quiet` 只打非 PASS，退出码 1 表示有 FAIL，可以直接放进循环批量查。
+- `scripts/diagnose-icon.sh <id>.desktop` —— 查任务栏齿轮（窗口身份匹配）。
 - `org.gnome.Shell.Introspect.GetWindows` / `GetRunningApplications` → **AccessDenied**，拿不到窗口表。
 - 临时写个 GNOME 扩展探测窗口 → 新扩展目录**不会被热扫描**，`gnome-extensions enable`
   直接报"不存在"，必须注销重登。做一次性诊断不值得。

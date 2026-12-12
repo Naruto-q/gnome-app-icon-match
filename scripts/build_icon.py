@@ -109,7 +109,7 @@ def build(src_path, mode, canvas, plate_ratio, glyph_ratio, plate_color, inner_r
         mode, _ = detect(src)
         print(f'[auto] 判定为 {mode} 模式')
 
-    size = int(canvas * plate_ratio)
+    size = int(round(canvas * plate_ratio))   # round 而不是截断：256×0.906 应得 232（0.9062）
     mask = squircle_mask(canvas, size, mask_mode, mask_n)
 
     plate = Image.new('RGBA', (canvas, canvas), (0, 0, 0, 0))

@@ -19,6 +19,20 @@ agent_created: true
 
 详细规格、踩坑与已知实例见 `references/spec-and-pitfalls.md`，动手前若遇到异常先读它。
 
+## 参数速查（本机锁死，别自己调）
+
+| 参数 | 值 | 含义 |
+|---|---|---|
+| 底板占画布 | **0.906** | 256 画布四周各留 12px 透明边；对齐本机 Fluent-light 主题（QQ / Chrome / Zotero 实测都是 0.906） |
+| 底板轮廓 | **超椭圆 n=2.73**（解析式） | 与图标包 `res/` 400 张平均轮廓逐角度拟合，IoU 0.995；`n=3.0` 偏方 |
+| 主体占底板 | **0.54** | 画布上约 **0.489**；主体偏小、留白多（用户偏好，2026-12 定） |
+| `build_icon.py --plate` | `0.906` | 默认值已是标准值 |
+| `build_icon.py --glyph` | `0.54` | 同上 |
+| `set-app-icon.sh --pad` | `auto` | 满版源（>0.95）自动缩到 0.906，已留白源原样投放 |
+| 底板 rgb | 恒等于底板色 | 不透明底板必须用 `Image.merge`，不能 `paste(color, mask)`，否则边缘一圈灰 |
+
+装完用 `scripts/check-icon.py <id>.desktop` 验收，六项全 PASS 才算完（见第 5 步）。
+
 ## 何时使用
 
 - "把 X 匹配成补全计划图标" / "X 图标重绘一下" / "图标加个白色背景，做成补全计划那样"
@@ -100,8 +114,12 @@ python3 $SK/scripts/build_icon.py <源图> --mode auto --glyph 0.54 \
   旧行为 `--mask bitmap` 读 `assets/squircle-alpha.png`（只有 226px），放大到 1024 会出现肉眼可见的阶梯/振翅，除非特殊需要别用。
   `--mask-n` 的 2.73 是对图标包 `res/` 400 张 226×226 满版图标平均轮廓逐角度拟合出来的
   （中位数 2.737，p25 2.66 / p75 2.77；IoU 0.995）。n=3.0 会明显偏方，n=4/5 或 `ImageDraw.rounded_rectangle` 更方，别自己拍。
-- 图形占比默认 **54%**（本机固定偏好，2026-12 用户定：主体偏小、留白多）；要更饱满用 62%，70% 已接近顶边。要求"加白色背景"用 `--mode glyph`。
+- 图形占比默认 **54%**（相对底板；画布上约 48.9%，本机固定偏好，2026-12 用户定：主体偏小、留白多）；
+  要更饱满用 62%，70% 已接近顶边。要求"加白色背景"用 `--mode glyph`。
 - 非白底板传 `--plate-color '#RRGGBB'`。
+- **不透明底板的 rgb 必须恒定**：脚本内部已用 `Image.merge([R,G,B,mask])` 保证 rgb 恒为底板色、只让 alpha 走掩膜。
+  别改回 `plate.paste(color, (0,0), mask)` —— 那会把边缘半透明像素往透明黑混，浅色底板上就是一圈灰边
+  （实测：variety 第一版边缘 rgb 均值 166.8、teleagent v3 = 130，正解后都是 255）。
 - **看图验收**：ViewImage 打开 preview，确认底板完整、图形居中、没被裁切。比例不对就调 `--glyph` 重跑。
 
 ### 5. 安装到桌面（自建成品）
@@ -115,6 +133,33 @@ $SK/scripts/set-app-icon.sh ~/icon-work/<app>-plate.png <id>.desktop   # 默认 
 - 脚本自动把原入口备份为 `.bak.<时分秒>`，只改 `Icon=` 一行，并用 Gio 验证
   `FileIcon` + 路径一致 + 同 ID 无重复条目。
 - 图标生效不需要注销。但运行中的窗口不会换图，要**完全退出应用再启动**。
+
+### 5.1 验收（改完必做，六项全 PASS）
+
+```bash
+$SK/scripts/check-icon.py <id>.desktop          # 打全表
+$SK/scripts/check-icon.py <id>.desktop --quiet  # 只打非 PASS + 汇总
+$SK/scripts/check-icon.py <id>.desktop --quiet; echo rc=$?   # rc=1 表示有 FAIL
+```
+
+| 项 | 标准 | 抓什么 |
+|---|---|---|
+| 底板占画布 | 0.906 ± 0.006 | 满版 1.000 → Dock 里大一圈 |
+| 轮廓 IoU vs n=2.73 | ≥ 0.99 | 圆角矩形/别的 squircle 指数 |
+| 主体/底板 | 0.54 ± 0.04 | 主体偏大或偏小；渐变/图案底板显示 `n/a`，图形顶到板边（>0.78，clip 满版型）显示 WARN |
+| 主体居中 | 偏移 < 1% | 手工拼图时常见偏心 |
+| 边缘 rgb 偏差 | ≤ 8 PASS / ≤ 60 WARN / > 60 FAIL | 灰边（`paste(mask)` 混透明黑） |
+| 64px 复测底板 | 0.906 ± 0.006 | 只改了一档尺寸、Dock 小图标漂掉 |
+
+真实样本：variety / teleagent / avogadro 全 PASS（边缘偏差 0.0）；`teleagent-v3` = 131、`gimp` = 144
+（灰边，FAIL）；Clash Verge 40（旧脚本二次合成的轻微暗边，WARN）。
+
+批量查所有入口：
+
+```bash
+for f in ~/.local/share/applications/*.desktop; do
+  $SK/scripts/check-icon.py "$f" --quiet; done
+```
 
 ### 6. 任务栏还是齿轮时
 
@@ -138,3 +183,5 @@ X11/Wine 用 `xprop`），把入口的 `StartupWMClass` 改成那个值，
 - ❌ 改配色/描边/重画成"更像某家应用"——除非用户明确要求
 - ❌ 用 `--pad 1.0` 投放自建成品（底板满版 100%，在 Dock 里会比系统图标大一圈）
 - ❌ 对已留白的成品再手动 `--pad 0.92`（二次留白，会比别的图标小一圈；`auto` 不会犯这个错）
+- ❌ 用 `plate.paste(颜色, (0,0), mask)` 画不透明底板（边缘半透明像素混透明黑 → 一圈灰边；必须 `Image.merge`）
+- ❌ 自己拍 `--plate` / `--glyph` / `--mask-n` 的数值（标准是 0.906 / 0.54 / 2.73，见开头速查表）
