@@ -106,8 +106,9 @@ rgb 被拉向黑色，浅色底板上就是**一圈灰边**。
   只取 `largest` 会把星芒吃掉。
 - **量 bbox 时要排掉底板边缘**：加两个约束 `alpha > 250` 且距画布边 > 6%，
   否则抗锯齿边缘/暗边会被算进主体，量出来直接是 0.906（整个底板）。
-- **渐变/图案底板**（Clash Verge、icalingua++ 这类 clip 满版图）没有「主体占比」这个概念，
-  别硬量，量出来会是 0.96。
+- **渐变/图案底板**（Clash Verge、icalingua++ 这类 clip 满版图）本来没有「= 0.54 的主体」这一层，
+  硬量没有意义。量之前必须**逐行**取板色（板边环带中位色）再逐像素比，用全局板色会把整块渐变算成主体
+  （zcode 报过 `#ffffff`、0.96 这种假数）；阈值也要抬到 0.20，否则逐行残差（0.05~0.10）会污染。
 - 验收一律用 `scripts/check-icon.py`，它已经处理好上面这些坑。
 
 ### 1.3 换主体素材时的源图优先级
@@ -125,8 +126,22 @@ rgb 被拉向黑色，浅色底板上就是**一圈灰边**。
 ## 2. 装到桌面的正确姿势
 
 `.desktop` 的 `Icon=` 一律改成 **PNG 绝对路径**（Gio 解析为 `FileIcon`），绕开图标主题查找。
-本机实测：往主题目录（`~/.local/share/icons/<theme>/scalable/apps/`）、`hicolor` 逐尺寸铺图、
-`gtk-update-icon-cache` **全部无效**——Shell 仍渲染原图。
+
+**用户层主题目录其实有效，前提是放对「当前真正在用的主题」**（2026-12-13 实测修正旧结论）：
+`gsettings get org.gnome.desktop.interface icon-theme` 在本机是 **`Fluent-dark`**（不是 Fluent-light！），
+把图标放到 `~/.local/share/icons/Fluent-dark/scalable/apps/<name>.svg` 后，
+`Gtk.IconTheme.set_custom_theme('Fluent-dark')` 在 16/32/48/64/256 全部解析到用户层那份；
+当年「往主题目录铺图无效」是因为铺在了 `Fluent-light`，而 Shell 用的是 `Fluent-dark`。
+注意两点：① 固定尺寸目录（`256x256/apps`）**打不过**系统主题里的 `scalable/apps/*.svg`，
+必须放 `scalable/apps/`；② 同理把图标复制进 `Fluent-light` 用户层，换主题时也不会回退到系统原图。
+
+```bash
+# App 会自己重写 Icon=（ZCode / Qoder 这类 Electron AppImage）时，主题层是唯一稳的兜底
+gsettings get org.gnome.desktop.interface icon-theme            # Fluent-dark
+mkdir -p ~/.local/share/icons/Fluent-dark/scalable/apps
+cp <app>.svg ~/.local/share/icons/Fluent-dark/scalable/apps/<name>.svg
+gtk-update-icon-cache -f -t ~/.local/share/icons/Fluent-dark
+```
 
 `scripts/set-app-icon.sh <源PNG> <desktop-id> [--pad auto|0~1]` 已封装：
 写 `~/.local/share/icons/<app>/<app>-{256,512}.png` → 备份并重写用户层入口（只动 `Icon=`）
@@ -198,6 +213,13 @@ sha256sum /opt/Qoder-CN/resources/application-icons/qoder-dark.png   # 与上面
 
 附带好处：hash 文件名随内容变化，天然绕过"同路径改内容 Shell 不刷新"的坑。
 `chmod 444` 拦不住（应用是 unlink + create 覆盖）；sudo 在本机可用（`NoNewPrivs=0`）。
+
+**更省事的兜底：让入口一直写主题名，把图放进用户层主题目录**（ZCode 就是这么处理的）。
+ZCode 是 AppImage，每次启动把 `zcode.desktop` 重写成 `Icon=zcode`（mtime 会变，绝对路径被抹掉），
+所以除了改入口，还要在 `~/.local/share/icons/Fluent-dark/scalable/apps/zcode.svg` 放一份——
+`Icon=zcode` 走主题查找时就落到这份，App 下次重写入口也不受影响（顺带 hicolor 逐尺寸铺一份，纯锦上添花）。
+SVG 不需要真矢量：本机补全计划主题里的 `zcode.svg` 本身就是 base64 包一张 256 PNG；
+用 `to-svg.py` 那种「底板超椭圆 + 轮廓跟踪路径」生成的真矢量更清晰，成本也不高。
 
 另外注意源图本身：`qoder-light/dark.png` 右上角压着一块 **CN 翻角**，
 按亮度阈值抠字形时那块阴影会把 Q 的右上削出一个台阶；`qoder-*-windows.png` 是满版无留白版本，

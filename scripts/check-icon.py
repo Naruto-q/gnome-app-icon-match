@@ -67,15 +67,47 @@ def resolve(target):
     sys.exit(f'找不到入口: {target}')
 
 
+def plate_row_colors(rgb, al):
+    """每行底板色（边缘环带中位色），用来对抗渐变底板：逐行比较，别拿全局色。"""
+    h, w = al.shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    r = np.hypot(xx - (w - 1) / 2.0, yy - (h - 1) / 2.0) / float(min(h, w))
+    ring = (r > 0.36) & (r < 0.44) & (al > 250)
+    rows = np.zeros((h, 3), np.float64)
+    glob = None
+    for y in range(h):
+        sel = ring[y]
+        if sel.any():
+            rows[y] = np.median(rgb[y][sel], axis=0)
+            glob = rows[y] if glob is None else glob
+        else:
+            rows[y] = np.nan
+    if glob is None:
+        px = rgb[al > 250]
+        glob = np.median(px, axis=0) if len(px) else np.array([255., 255., 255.])
+    # 行内没有环带的（顶部/底部极少数行）用最近的已测行填充
+    for y in range(h):
+        if np.isnan(rows[y]).any():
+            up = next((rows[k] for k in range(y - 1, -1, -1) if not np.isnan(rows[k]).any()), None)
+            dn = next((rows[k] for k in range(y + 1, h) if not np.isnan(rows[k]).any()), None)
+            rows[y] = up if up is not None else (dn if dn is not None else glob)
+    return rows
+
+
 def plate_color_of(rgb, al):
-    """底板色 = 不透明像素里出现最多的颜色。"""
-    px = rgb[al > 250].astype(np.uint8)
-    if len(px) == 0:
-        return np.array([255., 255., 255.])
-    key = px[:, 0].astype(np.int64) * 65536 + px[:, 1].astype(np.int64) * 256 + px[:, 2]
-    vals, counts = np.unique(key, return_counts=True)
-    k = int(vals[counts.argmax()])
-    return np.array([(k >> 16) & 255, (k >> 8) & 255, k & 255], dtype=np.float64)
+    """底板色 = 底板边缘环带的中位色。
+
+    不用「出现最多的颜色」：渐变底板没有主导色（会误判成白色主体，zcode 就这样报过 #ffffff），
+    大块深色底板 + 白色主体时同理。底板边缘环带（r 0.36~0.44 画布）既在板内、又离主体够远。
+    """
+    h, w = al.shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    r = np.hypot(xx - (w - 1) / 2.0, yy - (h - 1) / 2.0) / float(min(h, w))
+    ring = (r > 0.36) & (r < 0.44) & (al > 250)
+    if not ring.any():
+        px = rgb[al > 250]
+        return np.median(px, axis=0) if len(px) else np.array([255., 255., 255.])
+    return np.median(rgb[ring], axis=0)
 
 
 def measure(im, plate_target=PLATE, n=N):
@@ -96,15 +128,18 @@ def measure(im, plate_target=PLATE, n=N):
     iou = (A & B).sum() / max(1, (A | B).sum())
 
     pc = plate_color_of(rgb, al)
-    dist = np.linalg.norm(rgb - pc, axis=2) / 255.0
+    rowc = plate_row_colors(rgb, al)
+    dist = np.linalg.norm(rgb - rowc[:, None, :], axis=2) / 255.0
 
     # 纯色底板才谈得上「主体占多少」；渐变/图案底板（clip 模式、包内满版图）不适用
     opaque = al > 250
+    # 底板是否「单一色」：逐行色差 <0.05 的占比；渐变底板本来就不是，主体占比对它无意义
     solid = float((dist[opaque] < 0.05).mean()) > 0.60 if opaque.any() else False
 
     yy, xx = np.mgrid[0:h, 0:w]
     r = np.minimum(np.minimum(xx, w - 1 - xx), np.minimum(yy, h - 1 - yy)) / float(min(h, w))
-    g = (dist > 0.06) & (al > 250) & (r > 0.06)
+    # 0.20 而不是 0.06：渐变底板逐行校正后仍有 0.05~0.10 的残差，阈值太低会把整块板当主体
+    g = (dist > 0.20) & (al > 250) & (r > 0.06)
     if solid and g.any():
         gy, gx = np.nonzero(g)
         glyph = max((gx.max() - gx.min() + 1) / w, (gy.max() - gy.min() + 1) / h)
